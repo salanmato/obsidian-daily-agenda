@@ -1,14 +1,14 @@
-/* Daily Agenda — plugin para Obsidian
- * Transforma as notas diárias em uma agenda.
+/* Daily Agenda — turns your daily notes into an agenda.
  *
- * Um compromisso é qualquer item de lista com horário no começo, numa nota diária:
- *   - [ ] 09:00 Reunião com a equipe
- *   - [x] 14:00-15:30 Dentista
- *   - 18h30 Academia
- * O resto da nota continua sendo uma nota normal.
+ * An event is a list item in a daily note:
+ *   - [ ] 12:00 - 13:00 | Lunch with Ana     (start - end | title)
+ *   - [ ] 09:00 | Standup                    (start | title)
+ *   - [ ] Pay the electricity bill           (all day, under the "Agenda" heading)
+ * Everything else in the note stays a normal note.
  */
 "use strict";
 
+const obsidian = require("obsidian");
 const {
   Plugin,
   ItemView,
@@ -25,11 +25,12 @@ const {
   debounce,
   Menu,
   setIcon,
-} = require("obsidian");
+} = obsidian;
 
 const VIEW_TYPE = "daily-agenda-view";
 
 const DEFAULT_SETTINGS = {
+  language: "auto", // "auto" | "en" | "pt"
   folder: "", // vazio = usar as configurações do plugin nativo "Notas diárias"
   format: "", // vazio = usar as configurações do plugin nativo "Notas diárias"
   heading: "Agenda",
@@ -50,33 +51,340 @@ const HEADING_RE = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 
 const pad = (n) => String(n).padStart(2, "0");
 
-/* ---- datas em português, independente do idioma do Obsidian ---- */
-const PT_WD = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-const PT_WD_LONG = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
-const PT_MON = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
-const PT_MON_LONG = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+/* ------------------------------------------------------------------ */
+/* Textos da interface: inglês é o padrão; português quando o          */
+/* Obsidian estiver em português (ou quando escolhido nas opções).     */
+/* ------------------------------------------------------------------ */
+
+const STRINGS = {
+  en: {
+    // comandos e ribbon
+    "cmd.open": "Open agenda",
+    "cmd.add": "Add event",
+    "cmd.delete": "Delete event on current line",
+    "cmd.today": "Open today's note",
+    "view.title": "Agenda",
+
+    // painel
+    "nav.prev": "Previous month",
+    "nav.next": "Next month",
+    "nav.today": "Today",
+    "day.note": "Note",
+    "day.noteTip": "Open (or create) this day's note",
+    "day.add": "+ Event",
+    "day.empty": "No events on this day.",
+    "up.title": "Next {n} days",
+    "up.today": "Today",
+    "up.tomorrow": "Tomorrow",
+    "up.nothing": "Nothing scheduled",
+    "up.none": "No events in the next {n} days.",
+    "cell.count_one": "{n} event",
+    "cell.count_other": "{n} events",
+    "ev.allDay": "All day",
+    "ev.delete": "Delete…",
+    "ev.openInNote": "Open in note",
+    "ev.markDone": "Mark as done",
+    "ev.markTodo": "Mark as not done",
+
+    // avisos
+    "n.added": "Event added on {date}",
+    "n.exists": "This event already exists on {date}",
+    "n.creating": "Creating {n} events…",
+    "n.addedMany_one": "{n} event added",
+    "n.addedMany_other": "{n} events added",
+    "n.notesCreated_one": "{n} note created",
+    "n.notesCreated_other": "{n} notes created",
+    "n.skipped": "{n} already existed",
+    "n.changed": "The note changed; try again.",
+    "n.deleted_one": "{n} event deleted",
+    "n.deleted_other": "{n} events deleted",
+    "n.trashed_one": "{n} empty note moved to trash",
+    "n.trashed_other": "{n} empty notes moved to trash",
+    "n.reminderNow": "now",
+    "n.reminderIn": "in {n} min",
+    "err.notFolder": "\"{path}\" is not a folder",
+    "err.noHeading": "events without a time need a section heading in the settings",
+    "err.add": "Could not add: {msg}",
+    "err.delete": "Could not delete: {msg}",
+
+    // janela de novo compromisso
+    "m.title": "New event",
+    "m.what": "What's happening?",
+    "m.whatLabel": "Title",
+    "m.day": "Day",
+    "m.time": "Time",
+    "m.repeat": "Repeat",
+    "m.pickDate": "pick a date",
+    "m.start": "Start",
+    "m.end": "End (optional)",
+    "m.until": "to",
+    "m.allDay": "All day",
+    "r.none": "Does not repeat",
+    "r.daily": "Every day",
+    "r.weekdays": "Weekdays (Mon to Fri)",
+    "r.weekly": "Every week",
+    "r.monthly": "Every month",
+    "r.every": "Every",
+    "r.day_one": "day",
+    "r.day_other": "days",
+    "r.week_one": "week",
+    "r.week_other": "weeks",
+    "r.month_one": "month",
+    "r.month_other": "months",
+    "r.on": "On",
+    "r.ends": "Ends",
+    "r.after": "after",
+    "r.onDate": "on",
+    "r.times_one": "time",
+    "r.times_other": "times",
+    "s.count": "{n} events",
+    "s.createsNotes_one": "Creates {n} daily note",
+    "s.createsNotes_other": "Creates {n} daily notes",
+    "s.noDates": "No dates: check the start and the end.",
+    "s.limit": "Limit of {n} dates",
+    "b.cancel": "Cancel",
+    "b.add": "Add",
+    "b.addN": "Add {n}",
+    "v.title": "Write what the event is.",
+    "v.date": "Invalid date.",
+    "v.start": "Invalid start time (use 24h, e.g. 14:30).",
+    "v.end": "Invalid end time (use 24h, e.g. 15:00).",
+    "v.order": "The end must be after the start.",
+    "v.noDates": "The recurrence produces no dates.",
+
+    // janela de exclusão
+    "d.title": "Delete event",
+    "d.noTime": "no time",
+    "d.appears": "Appears on {n} days, from {first} to {last} (same title and time).",
+    "d.what": "What to delete",
+    "d.all": "All occurrences ({n})",
+    "d.future": "From this date on ({n})",
+    "d.one": "Only the one on {date}",
+    "d.trash": "Move notes that become empty to the trash",
+    "d.trashDesc": "Daily notes that only had this event (besides headings and the template).",
+    "d.btn": "Delete",
+    "d.btnN": "Delete {n} occurrences",
+
+    // configurações
+    "set.language": "Language",
+    "set.languageDesc": "Language of the interface. Command names change after restarting Obsidian.",
+    "set.langAuto": "Automatic",
+    "set.daily": "Daily notes",
+    "set.folder": "Folder",
+    "set.folderDesc": "Leave empty to use the Daily notes core plugin's folder (currently \"{v}\").",
+    "set.format": "Date format",
+    "set.formatDesc": "Moment.js format. Leave empty to use the Daily notes core plugin's format (currently {v}).",
+    "set.events": "Events",
+    "set.heading": "Section heading",
+    "set.headingDesc": "New events are added under this heading (created if missing). List items without a time under it are all-day events.",
+    "set.only": "Read only inside the section",
+    "set.onlyDesc": "When on, only timed items under the heading above count as events. When off, any timed list item in a daily note counts.",
+    "set.showDone": "Show completed events",
+    "set.days": "Days in \"Next days\"",
+    "set.reminders": "Reminders",
+    "set.remindersOn": "Enable reminders",
+    "set.remindersDesc": "Shows a notice (and a system notification, if allowed) before each of today's events.",
+    "set.lead": "Minutes before",
+  },
+
+  pt: {
+    "cmd.open": "Abrir agenda",
+    "cmd.add": "Adicionar compromisso",
+    "cmd.delete": "Excluir compromisso da linha atual",
+    "cmd.today": "Abrir nota de hoje",
+    "view.title": "Agenda",
+
+    "nav.prev": "Mês anterior",
+    "nav.next": "Próximo mês",
+    "nav.today": "Hoje",
+    "day.note": "Nota",
+    "day.noteTip": "Abrir (ou criar) a nota do dia",
+    "day.add": "+ Compromisso",
+    "day.empty": "Nenhum compromisso neste dia.",
+    "up.title": "Próximos {n} dias",
+    "up.today": "Hoje",
+    "up.tomorrow": "Amanhã",
+    "up.nothing": "Nada marcado",
+    "up.none": "Nenhum compromisso nos próximos {n} dias.",
+    "cell.count_one": "{n} compromisso",
+    "cell.count_other": "{n} compromissos",
+    "ev.allDay": "Dia todo",
+    "ev.delete": "Excluir…",
+    "ev.openInNote": "Abrir na nota",
+    "ev.markDone": "Marcar como concluído",
+    "ev.markTodo": "Marcar como pendente",
+
+    "n.added": "Compromisso adicionado em {date}",
+    "n.exists": "Já existe esse compromisso em {date}",
+    "n.creating": "Criando {n} compromissos…",
+    "n.addedMany_one": "{n} compromisso adicionado",
+    "n.addedMany_other": "{n} compromissos adicionados",
+    "n.notesCreated_one": "{n} nota criada",
+    "n.notesCreated_other": "{n} notas criadas",
+    "n.skipped": "{n} já existia(m)",
+    "n.changed": "A nota mudou; tente de novo.",
+    "n.deleted_one": "{n} compromisso excluído",
+    "n.deleted_other": "{n} compromissos excluídos",
+    "n.trashed_one": "{n} nota vazia na lixeira",
+    "n.trashed_other": "{n} notas vazias na lixeira",
+    "n.reminderNow": "agora",
+    "n.reminderIn": "em {n} min",
+    "err.notFolder": "\"{path}\" não é uma pasta",
+    "err.noHeading": "compromissos sem horário precisam de um título de seção nas configurações",
+    "err.add": "Não foi possível adicionar: {msg}",
+    "err.delete": "Não foi possível excluir: {msg}",
+
+    "m.title": "Novo compromisso",
+    "m.what": "O que vai acontecer?",
+    "m.whatLabel": "Título",
+    "m.day": "Dia",
+    "m.time": "Horário",
+    "m.repeat": "Repetir",
+    "m.pickDate": "escolher data",
+    "m.start": "Início",
+    "m.end": "Fim (opcional)",
+    "m.until": "até",
+    "m.allDay": "Dia todo",
+    "r.none": "Não se repete",
+    "r.daily": "Todo dia",
+    "r.weekdays": "Dias úteis (seg a sex)",
+    "r.weekly": "Toda semana",
+    "r.monthly": "Todo mês",
+    "r.every": "A cada",
+    "r.day_one": "dia",
+    "r.day_other": "dias",
+    "r.week_one": "semana",
+    "r.week_other": "semanas",
+    "r.month_one": "mês",
+    "r.month_other": "meses",
+    "r.on": "Nos dias",
+    "r.ends": "Termina",
+    "r.after": "depois de",
+    "r.onDate": "em",
+    "r.times_one": "vez",
+    "r.times_other": "vezes",
+    "s.count": "{n} compromissos",
+    "s.createsNotes_one": "Cria {n} nota diária",
+    "s.createsNotes_other": "Cria {n} notas diárias",
+    "s.noDates": "Nenhuma data: confira o início e o fim.",
+    "s.limit": "Limite de {n} datas",
+    "b.cancel": "Cancelar",
+    "b.add": "Adicionar",
+    "b.addN": "Adicionar {n}",
+    "v.title": "Escreva o que é o compromisso.",
+    "v.date": "Data inválida.",
+    "v.start": "Horário de início inválido (use 24h, ex.: 14:30).",
+    "v.end": "Horário de fim inválido (use 24h, ex.: 15:00).",
+    "v.order": "O fim precisa ser depois do início.",
+    "v.noDates": "A recorrência não gera nenhuma data.",
+
+    "d.title": "Excluir compromisso",
+    "d.noTime": "sem horário",
+    "d.appears": "Aparece em {n} dias, de {first} a {last} (mesmo título e mesmo horário).",
+    "d.what": "O que excluir",
+    "d.all": "Todas as ocorrências ({n})",
+    "d.future": "Desta data em diante ({n})",
+    "d.one": "Só a de {date}",
+    "d.trash": "Mandar notas que ficarem vazias para a lixeira",
+    "d.trashDesc": "Notas diárias que só tinham este compromisso (além de títulos e do template).",
+    "d.btn": "Excluir",
+    "d.btnN": "Excluir {n} ocorrências",
+
+    "set.language": "Idioma",
+    "set.languageDesc": "Idioma da interface. Os nomes dos comandos mudam depois de reiniciar o Obsidian.",
+    "set.langAuto": "Automático",
+    "set.daily": "Notas diárias",
+    "set.folder": "Pasta",
+    "set.folderDesc": "Vazio = usa a do plugin nativo \"Notas diárias\" (atual: \"{v}\").",
+    "set.format": "Formato do nome",
+    "set.formatDesc": "Formato moment.js. Vazio = usa o do plugin nativo \"Notas diárias\" (atual: {v}).",
+    "set.events": "Compromissos",
+    "set.heading": "Título da seção",
+    "set.headingDesc": "Novos compromissos são inseridos sob este título (criado se não existir). Itens sem horário sob ele são compromissos do dia todo.",
+    "set.only": "Ler só dentro da seção",
+    "set.onlyDesc": "Se ligado, só itens com horário sob o título acima contam como compromissos. Se desligado, qualquer item com horário na nota diária conta.",
+    "set.showDone": "Mostrar concluídos",
+    "set.days": "Dias em \"Próximos\"",
+    "set.reminders": "Lembretes",
+    "set.remindersOn": "Ativar lembretes",
+    "set.remindersDesc": "Mostra um aviso (e uma notificação do sistema, se permitido) antes de cada compromisso de hoje.",
+    "set.lead": "Antecedência (minutos)",
+  },
+};
+
+const DATE_NAMES = {
+  en: {
+    wd: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+    wdLong: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+    mon: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+    monLong: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+  },
+  pt: {
+    wd: ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"],
+    wdLong: ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"],
+    mon: ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"],
+    monLong: ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"],
+  },
+};
+
+let LANG = "en";
+
+/** "auto" segue o idioma do Obsidian; "en"/"pt" forçam. */
+function setLanguage(choice, obsidianApi) {
+  if (choice === "en" || choice === "pt") { LANG = choice; return; }
+  let lang = "en";
+  try {
+    if (obsidianApi && typeof obsidianApi.getLanguage === "function") lang = obsidianApi.getLanguage();
+    else lang = window.localStorage.getItem("language") || "en";
+  } catch (e) { /* fica em inglês */ }
+  LANG = String(lang).toLowerCase().startsWith("pt") ? "pt" : "en";
+}
+
+/** Texto traduzido, com {variáveis}. */
+function t(key, vars) {
+  let s = STRINGS[LANG][key];
+  if (s === undefined) s = STRINGS.en[key];
+  if (s === undefined) s = key;
+  if (vars) s = s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? String(vars[k]) : ""));
+  return s;
+}
+
+/** Texto no singular/plural conforme n. */
+function tn(key, n, vars) {
+  return t(`${key}_${n === 1 ? "one" : "other"}`, Object.assign({ n }, vars));
+}
 
 /**
- * short "20 dez" · medium "20 dez 2026" · weekday "dom, 20 dez" ·
- * full "dom, 20 de dez de 2026" · long "domingo, 20 de dezembro" ·
- * monthYear "dezembro 2026" · numeric "20/12/2026" · dayName "domingo"
+ * Datas no idioma da interface.
+ * short · medium · weekday · full · long · monthYear · dayName
  */
-function ptDate(input, style) {
+function fmtDate(input, style) {
   const d = moment.isMoment(input) ? input : moment(input, "YYYY-MM-DD");
   const D = d.date(), w = d.day(), m = d.month(), Y = d.year();
+  const N = DATE_NAMES[LANG];
+  if (LANG === "pt") {
+    switch (style) {
+      case "short": return `${D} ${N.mon[m]}`;
+      case "weekday": return `${N.wd[w]}, ${D} ${N.mon[m]}`;
+      case "full": return `${N.wd[w]}, ${D} de ${N.mon[m]} de ${Y}`;
+      case "long": return `${N.wdLong[w]}, ${D} de ${N.monLong[m]}`;
+      case "monthYear": return `${N.monLong[m]} ${Y}`;
+      case "dayName": return N.wdLong[w];
+      default: return `${D} ${N.mon[m]} ${Y}`; // medium
+    }
+  }
   switch (style) {
-    case "short": return `${D} ${PT_MON[m]}`;
-    case "medium": return `${D} ${PT_MON[m]} ${Y}`;
-    case "weekday": return `${PT_WD[w]}, ${D} ${PT_MON[m]}`;
-    case "full": return `${PT_WD[w]}, ${D} de ${PT_MON[m]} de ${Y}`;
-    case "long": return `${PT_WD_LONG[w]}, ${D} de ${PT_MON_LONG[m]}`;
-    case "monthYear": return `${PT_MON_LONG[m]} ${Y}`;
-    case "dayName": return PT_WD_LONG[w];
-    default: return `${pad(D)}/${pad(m + 1)}/${Y}`;
+    case "short": return `${N.mon[m]} ${D}`;
+    case "weekday": return `${N.wd[w]}, ${N.mon[m]} ${D}`;
+    case "full": return `${N.wd[w]}, ${N.mon[m]} ${D}, ${Y}`;
+    case "long": return `${N.wdLong[w]}, ${N.monLong[m]} ${D}`;
+    case "monthYear": return `${N.monLong[m]} ${Y}`;
+    case "dayName": return N.wdLong[w];
+    default: return `${N.mon[m]} ${D}, ${Y}`; // medium
   }
 }
 
-/** Domingo da semana de `d` (semana começa no domingo, como no Brasil). */
+/** Domingo da semana de `d` (a semana começa no domingo). */
 const sundayOf = (d) => d.clone().subtract(d.day(), "days").startOf("day");
 
 /**
@@ -192,6 +500,8 @@ function parseEvents(content, opts) {
 class DailyAgendaPlugin extends Plugin {
   async onload() {
     await this.loadSettings();
+    setLanguage(this.settings.language, obsidian);
+    await this.loadCoreDailyConfig();
 
     /** @type {Map<string, {date: string, file: TFile, events: any[]}>} */
     this.index = new Map();
@@ -201,21 +511,21 @@ class DailyAgendaPlugin extends Plugin {
 
     this.registerView(VIEW_TYPE, (leaf) => new AgendaView(leaf, this));
 
-    this.addRibbonIcon("calendar-clock", "Abrir agenda", () => this.activateView());
+    this.addRibbonIcon("calendar-clock", t("cmd.open"), () => this.activateView());
 
     this.addCommand({
       id: "open-agenda",
-      name: "Abrir agenda",
+      name: t("cmd.open"),
       callback: () => this.activateView(),
     });
     this.addCommand({
       id: "add-event",
-      name: "Adicionar compromisso",
+      name: t("cmd.add"),
       callback: () => new EventModal(this.app, this, this.dateOfActiveNote() || today()).open(),
     });
     this.addCommand({
       id: "delete-event",
-      name: "Excluir compromisso (ou toda a série) da linha atual",
+      name: t("cmd.delete"),
       editorCheckCallback: (checking, editor, ctx) => {
         const file = ctx.file;
         const date = file && this.dateOfFile(file);
@@ -229,16 +539,16 @@ class DailyAgendaPlugin extends Plugin {
     });
     this.addCommand({
       id: "open-today",
-      name: "Abrir nota de hoje",
+      name: t("cmd.today"),
       callback: () => this.openDailyNote(today()),
     });
 
     this.addSettingTab(new AgendaSettingTab(this.app, this));
 
     // ```agenda``` dentro de qualquer nota mostra os próximos compromissos.
-    // Aceita "dias: 14" no corpo do bloco.
+    // Aceita "days: 14" (ou "dias: 14") no corpo do bloco.
     this.registerMarkdownCodeBlockProcessor("agenda", (source, el, ctx) => {
-      const m = /dias?\s*:\s*(\d+)/i.exec(source);
+      const m = /(?:days?|dias?)\s*:\s*(\d+)/i.exec(source);
       const days = m ? +m[1] : this.settings.upcomingDays;
       const render = () => {
         el.empty();
@@ -297,13 +607,21 @@ class DailyAgendaPlugin extends Plugin {
 
   /* --------- configuração das notas diárias --------- */
 
-  coreDailyOptions() {
+  /** Lê as opções do plugin nativo "Daily notes" (pasta, formato, template) do arquivo de configuração. */
+  async loadCoreDailyConfig() {
+    this.coreDaily = {};
     try {
-      const p = this.app.internalPlugins?.getPluginById?.("daily-notes");
-      return (p && p.enabled && p.instance && p.instance.options) || {};
+      const path = normalizePath(`${this.app.vault.configDir}/daily-notes.json`);
+      if (await this.app.vault.adapter.exists(path)) {
+        this.coreDaily = JSON.parse(await this.app.vault.adapter.read(path)) || {};
+      }
     } catch (e) {
-      return {};
+      this.coreDaily = {};
     }
+  }
+
+  coreDailyOptions() {
+    return this.coreDaily || {};
   }
 
   get dailyFolder() {
@@ -390,6 +708,7 @@ class DailyAgendaPlugin extends Plugin {
     let leaf = ws.getLeavesOfType(VIEW_TYPE)[0];
     if (!leaf) {
       leaf = ws.getRightLeaf(false);
+      if (!leaf) return;
       await leaf.setViewState({ type: VIEW_TYPE, active: true });
     }
     ws.revealLeaf(leaf);
@@ -404,7 +723,7 @@ class DailyAgendaPlugin extends Plugin {
       cur = cur ? `${cur}/${p}` : p;
       const existing = this.app.vault.getAbstractFileByPath(cur);
       if (!existing) await this.app.vault.createFolder(cur);
-      else if (!(existing instanceof TFolder)) throw new Error(`"${cur}" não é uma pasta`);
+      else if (!(existing instanceof TFolder)) throw new Error(t("err.notFolder", { path: cur }));
     }
   }
 
@@ -455,7 +774,7 @@ class DailyAgendaPlugin extends Plugin {
     end = start ? end || null : null;
     const headingName = (this.settings.heading || "").trim();
     if (!start && !headingName) {
-      throw new Error("compromissos sem horário precisam de um título de seção nas configurações");
+      throw new Error(t("err.noHeading"));
     }
     const file = await this.getOrCreateDailyNote(date);
     let added = true;
@@ -527,16 +846,14 @@ class DailyAgendaPlugin extends Plugin {
       return lines.join("\n");
     });
     if (!opts.silent) {
-      new Notice(added
-        ? `Compromisso adicionado em ${ptDate(date)}`
-        : `Já existe esse compromisso em ${ptDate(date)}`);
+      new Notice(t(added ? "n.added" : "n.exists", { date: fmtDate(date, "medium") }));
     }
     return added;
   }
 
   /** Adiciona o mesmo compromisso em várias datas, criando as notas que faltarem. */
   async addRecurring(dates, start, end, title) {
-    const progress = new Notice(`Criando ${dates.length} compromissos…`, 0);
+    const progress = new Notice(t("n.creating", { n: dates.length }), 0);
     let added = 0, skipped = 0, created = 0;
     try {
       for (const date of dates) {
@@ -547,9 +864,9 @@ class DailyAgendaPlugin extends Plugin {
     } finally {
       progress.hide();
     }
-    const parts = [`${added} compromisso(s) adicionado(s)`];
-    if (created) parts.push(`${created} nota(s) criada(s)`);
-    if (skipped) parts.push(`${skipped} já existia(m)`);
+    const parts = [tn("n.addedMany", added)];
+    if (created) parts.push(tn("n.notesCreated", created));
+    if (skipped) parts.push(t("n.skipped", { n: skipped }));
     new Notice(parts.join(" · "), 8000);
   }
 
@@ -558,7 +875,7 @@ class DailyAgendaPlugin extends Plugin {
       const lines = content.split("\n");
       const line = lines[ev.line];
       if (line !== ev.raw) {
-        new Notice("A nota mudou; tente de novo.");
+        new Notice(t("n.changed"));
         return content;
       }
       if (ev.checkbox) {
@@ -637,8 +954,8 @@ class DailyAgendaPlugin extends Plugin {
         trashed++;
       }
     }
-    const parts = [`${removed} compromisso(s) excluído(s)`];
-    if (trashed) parts.push(`${trashed} nota(s) vazia(s) na lixeira`);
+    const parts = [tn("n.deleted", removed)];
+    if (trashed) parts.push(tn("n.trashed", trashed));
     new Notice(parts.join(" · "), 8000);
   }
 
@@ -663,12 +980,12 @@ class DailyAgendaPlugin extends Plugin {
       const key = `${date}|${ev.start}|${ev.title}`;
       if (diff <= lead && diff > -1 && !this.notified.has(key)) {
         this.notified.add(key);
-        const when = diff < 1 ? "agora" : `em ${Math.round(diff)} min`;
+        const when = diff < 1 ? t("n.reminderNow") : t("n.reminderIn", { n: Math.round(diff) });
         const msg = `${ev.start} — ${ev.title} (${when})`;
         new Notice(`⏰ ${msg}`, 15000);
         try {
           if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-            const n = new Notification("Agenda", { body: msg });
+            const n = new Notification(t("view.title"), { body: msg });
             n.onclick = () => this.openDailyNote(date, ev.line);
           }
         } catch (e) { /* ignorado */ }
@@ -778,12 +1095,12 @@ function renderEventList(container, plugin, date, entry, opts = {}) {
 
     row.createSpan({
       cls: "da-time",
-      text: ev.allDay ? "Dia todo" : ev.end ? `${ev.start}–${ev.end}` : ev.start,
+      text: ev.allDay ? t("ev.allDay") : ev.end ? `${ev.start}–${ev.end}` : ev.start,
     });
     row.createSpan({ cls: "da-title", text: ev.title });
     const del = row.createSpan({ cls: "da-del clickable-icon" });
     setIcon(del, "trash-2");
-    del.setAttr("aria-label", "Excluir…");
+    del.setAttr("aria-label", t("ev.delete"));
     del.addEventListener("click", (e) => {
       e.stopPropagation();
       plugin.openDeleteModal(date, ev);
@@ -793,11 +1110,11 @@ function renderEventList(container, plugin, date, entry, opts = {}) {
     row.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       const menu = new Menu();
-      menu.addItem((i) => i.setTitle("Abrir na nota").setIcon("file-text").onClick(() => plugin.openDailyNote(date, ev.line)));
-      menu.addItem((i) => i.setTitle(ev.done ? "Marcar como pendente" : "Marcar como concluído").setIcon("check")
+      menu.addItem((i) => i.setTitle(t("ev.openInNote")).setIcon("file-text").onClick(() => plugin.openDailyNote(date, ev.line)));
+      menu.addItem((i) => i.setTitle(ev.done ? t("ev.markTodo") : t("ev.markDone")).setIcon("check")
         .onClick(() => plugin.toggleEvent(entry.file, ev)));
       menu.addSeparator();
-      menu.addItem((i) => i.setTitle("Excluir…").setIcon("trash-2").onClick(() => plugin.openDeleteModal(date, ev)));
+      menu.addItem((i) => i.setTitle(t("ev.delete")).setIcon("trash-2").onClick(() => plugin.openDeleteModal(date, ev)));
       menu.showAtMouseEvent(e);
     });
   }
@@ -815,14 +1132,14 @@ function renderUpcoming(container, plugin, days, opts = {}) {
     const has = entry && entry.events.some((e) => plugin.settings.showDone || !e.done);
     if (!has && !opts.showEmptyDays) continue;
     any = true;
-    const label = i === 0 ? "Hoje" : i === 1 ? "Amanhã" : ptDate(d, "dayName");
+    const label = i === 0 ? t("up.today") : i === 1 ? t("up.tomorrow") : fmtDate(d, "dayName");
     const head = wrap.createDiv({ cls: "da-day-head" });
     head.createSpan({ cls: "da-day-name", text: label });
-    head.createSpan({ cls: "da-day-date", text: ptDate(d, "short") });
+    head.createSpan({ cls: "da-day-date", text: fmtDate(d, "short") });
     head.addEventListener("click", () => plugin.openDailyNote(key));
-    renderEventList(wrap, plugin, key, entry, { emptyText: "Nada marcado" });
+    renderEventList(wrap, plugin, key, entry, { emptyText: t("up.nothing") });
   }
-  if (!any) wrap.createDiv({ cls: "da-empty", text: `Nenhum compromisso nos próximos ${days} dias.` });
+  if (!any) wrap.createDiv({ cls: "da-empty", text: t("up.none", { n: days }) });
   return wrap;
 }
 
@@ -840,7 +1157,7 @@ class AgendaView extends ItemView {
   }
 
   getViewType() { return VIEW_TYPE; }
-  getDisplayText() { return "Agenda"; }
+  getDisplayText() { return t("view.title"); }
   getIcon() { return "calendar-clock"; }
 
   async onOpen() {
@@ -871,11 +1188,11 @@ class AgendaView extends ItemView {
     /* ---- cabeçalho do mês ---- */
     const nav = root.createDiv({ cls: "da-nav" });
     const prev = nav.createEl("button", { cls: "clickable-icon", text: "‹" });
-    prev.setAttr("aria-label", "Mês anterior");
-    nav.createDiv({ cls: "da-month", text: ptDate(this.month, "monthYear") });
+    prev.setAttr("aria-label", t("nav.prev"));
+    nav.createDiv({ cls: "da-month", text: fmtDate(this.month, "monthYear") });
     const next = nav.createEl("button", { cls: "clickable-icon", text: "›" });
-    next.setAttr("aria-label", "Próximo mês");
-    const todayBtn = nav.createEl("button", { cls: "da-today-btn", text: "Hoje" });
+    next.setAttr("aria-label", t("nav.next"));
+    const todayBtn = nav.createEl("button", { cls: "da-today-btn", text: t("nav.today") });
     prev.onclick = () => { this.month.subtract(1, "month"); this.render(); };
     next.onclick = () => { this.month.add(1, "month"); this.render(); };
     todayBtn.onclick = () => {
@@ -886,7 +1203,7 @@ class AgendaView extends ItemView {
 
     /* ---- grade do mês ---- */
     const grid = root.createDiv({ cls: "da-grid" });
-    for (const w of PT_WD) grid.createDiv({ cls: "da-wd", text: w });
+    for (const w of DATE_NAMES[LANG].wd) grid.createDiv({ cls: "da-wd", text: w });
 
     const start = sundayOf(this.month);
     const lastDay = this.month.clone().endOf("month").startOf("day");
@@ -908,7 +1225,7 @@ class AgendaView extends ItemView {
         for (let i = 0; i < Math.min(total, 3); i++) {
           dots.createSpan({ cls: i < pending ? "da-dot" : "da-dot is-done" });
         }
-        if (total) cell.setAttr("aria-label", `${total} compromisso(s)`);
+        if (total) cell.setAttr("aria-label", tn("cell.count", total));
       }
       cell.addEventListener("click", () => {
         this.selected = key;
@@ -922,20 +1239,20 @@ class AgendaView extends ItemView {
     const sel = moment(this.selected);
     const dayBox = root.createDiv({ cls: "da-section" });
     const head = dayBox.createDiv({ cls: "da-section-head" });
-    head.createDiv({ cls: "da-section-title", text: ptDate(sel, "long") });
+    head.createDiv({ cls: "da-section-title", text: fmtDate(sel, "long") });
     const actions = head.createDiv({ cls: "da-actions" });
-    const openBtn = actions.createEl("button", { text: "Nota" });
-    openBtn.setAttr("aria-label", "Abrir (ou criar) a nota do dia");
+    const openBtn = actions.createEl("button", { text: t("day.note") });
+    openBtn.setAttr("aria-label", t("day.noteTip"));
     openBtn.onclick = () => this.plugin.openDailyNote(this.selected);
-    const addBtn = actions.createEl("button", { cls: "mod-cta", text: "+ Compromisso" });
+    const addBtn = actions.createEl("button", { cls: "mod-cta", text: t("day.add") });
     addBtn.onclick = () => new EventModal(this.app, this.plugin, this.selected).open();
     renderEventList(dayBox, this.plugin, this.selected, byDate.get(this.selected), {
-      emptyText: "Nenhum compromisso neste dia.",
+      emptyText: t("day.empty"),
     });
 
     /* ---- próximos dias ---- */
     const up = root.createDiv({ cls: "da-section" });
-    up.createDiv({ cls: "da-section-title", text: `Próximos ${this.plugin.settings.upcomingDays} dias` });
+    up.createDiv({ cls: "da-section-title", text: t("up.title", { n: this.plugin.settings.upcomingDays }) });
     renderUpcoming(up, this.plugin, this.plugin.settings.upcomingDays, { showEmptyDays: false });
   }
 }
@@ -944,7 +1261,7 @@ class AgendaView extends ItemView {
 /* Modal de novo compromisso                                           */
 /* ------------------------------------------------------------------ */
 
-/** Botão que mostra a data em português e abre o seletor nativo ao clicar. */
+/** Botão que mostra a data no idioma da interface e abre o seletor nativo ao clicar. */
 function datePickerButton(parent, value, onChange, style = "full") {
   const wrap = parent.createDiv({ cls: "da-date-pick" });
   const btn = wrap.createEl("button", { cls: "da-chip" });
@@ -953,7 +1270,7 @@ function datePickerButton(parent, value, onChange, style = "full") {
   const label = btn.createSpan();
   const input = wrap.createEl("input", { type: "date", cls: "da-date-native" });
   input.tabIndex = -1;
-  const show = (v) => label.setText(/^\d{4}-\d{2}-\d{2}$/.test(v) ? ptDate(v, style) : "escolher data");
+  const show = (v) => label.setText(/^\d{4}-\d{2}-\d{2}$/.test(v) ? fmtDate(v, style) : t("m.pickDate"));
   input.value = value;
   show(value);
   btn.addEventListener("click", (e) => {
@@ -991,13 +1308,13 @@ class EventModal extends Modal {
   onOpen() {
     const { contentEl, modalEl } = this;
     modalEl.addClass("da-event-modal");
-    this.titleEl.setText("Novo compromisso");
+    this.titleEl.setText(t("m.title"));
 
     /* ---- o quê ---- */
     const titleInput = contentEl.createEl("input", {
       type: "text",
       cls: "da-em-title",
-      attr: { placeholder: "O que vai acontecer?", "aria-label": "Título" },
+      attr: { placeholder: t("m.what"), "aria-label": t("m.whatLabel") },
     });
     titleInput.addEventListener("input", () => (this.title = titleInput.value));
     titleInput.addEventListener("keydown", (e) => {
@@ -1014,13 +1331,13 @@ class EventModal extends Modal {
     };
 
     /* ---- dia ---- */
-    const dayBody = row("calendar", "Dia");
+    const dayBody = row("calendar", t("m.day"));
     const picker = datePickerButton(dayBody, this.date, (v) => {
       this.date = v;
       this.renderRecurrence();
     });
     const quick = dayBody.createDiv({ cls: "da-em-quick" });
-    [["Hoje", 0], ["Amanhã", 1]].forEach(([txt, add]) => {
+    [[t("up.today"), 0], [t("up.tomorrow"), 1]].forEach(([txt, add]) => {
       const q = quick.createEl("button", { cls: "da-link-btn", text: txt });
       q.onclick = (e) => {
         e.preventDefault();
@@ -1031,19 +1348,15 @@ class EventModal extends Modal {
     });
 
     /* ---- horário ---- */
-    this.timeBody = row("clock", "Horário");
+    this.timeBody = row("clock", t("m.time"));
     this.renderTimes();
 
     /* ---- repetir ---- */
-    const repBody = row("repeat", "Repetir");
+    const repBody = row("repeat", t("m.repeat"));
     const sel = repBody.createEl("select", { cls: "dropdown" });
-    [
-      ["none", "Não se repete"],
-      ["daily", "Todo dia"],
-      ["weekdays", "Dias úteis (seg a sex)"],
-      ["weekly", "Toda semana"],
-      ["monthly", "Todo mês"],
-    ].forEach(([v, t]) => sel.createEl("option", { value: v, text: t }));
+    ["none", "daily", "weekdays", "weekly", "monthly"].forEach((v) =>
+      sel.createEl("option", { value: v, text: t(`r.${v}`) })
+    );
     sel.value = this.rule.type;
     sel.addEventListener("change", () => {
       this.rule.type = sel.value;
@@ -1055,9 +1368,9 @@ class EventModal extends Modal {
     const footer = contentEl.createDiv({ cls: "da-em-footer" });
     this.summaryEl = footer.createDiv({ cls: "da-em-summary" });
     const btns = footer.createDiv({ cls: "da-em-buttons" });
-    const cancel = btns.createEl("button", { text: "Cancelar" });
+    const cancel = btns.createEl("button", { text: t("b.cancel") });
     cancel.onclick = () => this.close();
-    this.submitBtn = btns.createEl("button", { cls: "mod-cta", text: "Adicionar" });
+    this.submitBtn = btns.createEl("button", { cls: "mod-cta", text: t("b.add") });
     this.submitBtn.onclick = () => this.submit();
 
     this.renderRecurrence();
@@ -1086,13 +1399,13 @@ class EventModal extends Modal {
         });
         return i;
       };
-      field("start", "Início");
-      el.createSpan({ cls: "da-em-dash", text: "até" });
-      field("end", "Fim (opcional)");
+      field("start", t("m.start"));
+      el.createSpan({ cls: "da-em-dash", text: t("m.until") });
+      field("end", t("m.end"));
     }
     const chip = el.createEl("button", {
       cls: "da-chip da-chip-toggle" + (this.timed ? "" : " is-active"),
-      text: "Dia todo",
+      text: t("m.allDay"),
     });
     chip.onclick = (e) => {
       e.preventDefault();
@@ -1133,23 +1446,23 @@ class EventModal extends Modal {
     /* a cada N … */
     if (r.type !== "weekdays") {
       const l = line();
-      l.createSpan({ text: "A cada" });
-      const units = { daily: ["dia", "dias"], weekly: ["semana", "semanas"], monthly: ["mês", "meses"] }[r.type];
+      l.createSpan({ text: t("r.every") });
+      const unit = { daily: "r.day", weekly: "r.week", monthly: "r.month" }[r.type];
       let unitEl;
       num(l, r.interval, (v) => {
         r.interval = Math.max(1, v);
-        unitEl.setText(r.interval === 1 ? units[0] : units[1]);
+        unitEl.setText(tn(unit, r.interval));
         this.updateSummary();
       });
-      unitEl = l.createSpan({ text: r.interval === 1 ? units[0] : units[1] });
+      unitEl = l.createSpan({ text: tn(unit, r.interval) });
     }
 
     /* dias da semana */
     if (r.type === "weekly") {
       const l = line();
-      l.createSpan({ text: "Nos dias" });
+      l.createSpan({ text: t("r.on") });
       const box = l.createDiv({ cls: "da-weekdays" });
-      PT_WD.forEach((label, day) => {
+      DATE_NAMES[LANG].wd.forEach((label, day) => {
         const btn = box.createEl("button", {
           cls: "da-wd-btn" + (this.currentWeekdays().includes(day) ? " is-active" : ""),
           text: label,
@@ -1166,10 +1479,10 @@ class EventModal extends Modal {
 
     /* término */
     const l = line();
-    l.createSpan({ text: "Termina" });
+    l.createSpan({ text: t("r.ends") });
     const endSel = l.createEl("select", { cls: "dropdown" });
-    endSel.createEl("option", { value: "count", text: "depois de" });
-    endSel.createEl("option", { value: "until", text: "em" });
+    endSel.createEl("option", { value: "count", text: t("r.after") });
+    endSel.createEl("option", { value: "until", text: t("r.onDate") });
     endSel.value = r.endType;
     endSel.addEventListener("change", () => {
       r.endType = endSel.value;
@@ -1179,10 +1492,10 @@ class EventModal extends Modal {
       let unitEl;
       num(l, r.count, (v) => {
         r.count = v;
-        unitEl.setText(v === 1 ? "vez" : "vezes");
+        unitEl.setText(tn("r.times", v));
         this.updateSummary();
       }, MAX_OCCURRENCES);
-      unitEl = l.createSpan({ text: r.count === 1 ? "vez" : "vezes" });
+      unitEl = l.createSpan({ text: tn("r.times", r.count) });
     } else {
       datePickerButton(l, r.until, (v) => {
         r.until = v;
@@ -1200,37 +1513,37 @@ class EventModal extends Modal {
     const dates = this.dates();
     const n = dates.length;
     const missing = dates.filter((d) => !this.plugin.fileForDate(d)).length;
-    const btnText = n > 1 ? `Adicionar ${n}` : "Adicionar";
+    const btnText = n > 1 ? t("b.addN", { n }) : t("b.add");
     this.submitBtn && this.submitBtn.setText(btnText);
 
     if (this.rule.type !== "none" && !n) {
-      el.createDiv({ cls: "da-em-warn", text: "Nenhuma data: confira o início e o fim." });
+      el.createDiv({ cls: "da-em-warn", text: t("s.noDates") });
       return;
     }
     if (n > 1) {
-      el.createDiv({ cls: "da-em-sum-main", text: `${n} compromissos` });
-      el.createDiv({ text: `${ptDate(dates[0], "weekday")} → ${ptDate(dates[n - 1], dates[0].slice(0, 4) === dates[n - 1].slice(0, 4) ? "weekday" : "medium")}` });
+      el.createDiv({ cls: "da-em-sum-main", text: t("s.count", { n }) });
+      el.createDiv({ text: `${fmtDate(dates[0], "weekday")} → ${fmtDate(dates[n - 1], dates[0].slice(0, 4) === dates[n - 1].slice(0, 4) ? "weekday" : "medium")}` });
     }
     if (missing) {
-      el.createDiv({ text: missing === 1 ? "Cria 1 nota diária" : `Cria ${missing} notas diárias` });
+      el.createDiv({ text: tn("s.createsNotes", missing) });
     }
-    if (n >= MAX_OCCURRENCES) el.createDiv({ cls: "da-em-warn", text: `Limite de ${MAX_OCCURRENCES} datas` });
+    if (n >= MAX_OCCURRENCES) el.createDiv({ cls: "da-em-warn", text: t("s.limit", { n: MAX_OCCURRENCES }) });
   }
 
   async submit() {
     if (this.busy) return;
-    if (!this.title.trim()) { new Notice("Escreva o que é o compromisso."); return; }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(this.date)) { new Notice("Data inválida."); return; }
+    if (!this.title.trim()) { new Notice(t("v.title")); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(this.date)) { new Notice(t("v.date")); return; }
     let start = null, end = null;
     if (this.timed) {
       start = parseTime(this.start);
       end = parseTime(this.end);
-      if (!start) { new Notice("Horário de início inválido (use 24h, ex.: 14:30)."); return; }
-      if (end === null) { new Notice("Horário de fim inválido (use 24h, ex.: 15:00)."); return; }
-      if (end && end <= start) { new Notice("O fim precisa ser depois do início."); return; }
+      if (!start) { new Notice(t("v.start")); return; }
+      if (end === null) { new Notice(t("v.end")); return; }
+      if (end && end <= start) { new Notice(t("v.order")); return; }
     }
     const dates = this.dates();
-    if (!dates.length) { new Notice("A recorrência não gera nenhuma data."); return; }
+    if (!dates.length) { new Notice(t("v.noDates")); return; }
     this.busy = true;
     try {
       if (this.rule.type === "none") await this.plugin.addEvent(this.date, start, end, this.title);
@@ -1238,7 +1551,7 @@ class EventModal extends Modal {
       this.close();
     } catch (e) {
       console.error(e);
-      new Notice(`Não foi possível adicionar: ${e.message}`);
+      new Notice(t("err.add", { msg: e.message }));
     } finally {
       this.busy = false;
     }
@@ -1273,10 +1586,10 @@ class DeleteSeriesModal extends Modal {
   onOpen() {
     const { contentEl } = this;
     const ev = this.ev;
-    this.titleEl.setText("Excluir compromisso");
+    this.titleEl.setText(t("d.title"));
     contentEl.addClass("da-modal");
 
-    const when = ev.allDay ? "sem horário" : ev.end ? `${ev.start}–${ev.end}` : ev.start;
+    const when = ev.allDay ? t("d.noTime") : ev.end ? `${ev.start}–${ev.end}` : ev.start;
     contentEl.createEl("p", { cls: "da-del-what" }).append(
       createEl("strong", { text: ev.title }),
       ` · ${when}`
@@ -1291,18 +1604,18 @@ class DeleteSeriesModal extends Modal {
     this.scope = n > 1 ? "all" : "one";
 
     if (n > 1) {
-      const first = ptDate(this.series[0].date, "medium");
-      const last = ptDate(this.series[n - 1].date, "medium");
+      const first = fmtDate(this.series[0].date, "medium");
+      const last = fmtDate(this.series[n - 1].date, "medium");
       contentEl.createEl("p", {
         cls: "setting-item-description",
-        text: `Aparece em ${n} dias, de ${first} a ${last} (mesmo título e mesmo horário).`,
+        text: t("d.appears", { n, first, last }),
       });
-      new Setting(contentEl).setName("O que excluir").addDropdown((dd) =>
+      new Setting(contentEl).setName(t("d.what")).addDropdown((dd) =>
         dd
           .addOptions({
-            all: `Todas as ocorrências (${n})`,
-            future: `Desta data em diante (${nFuture})`,
-            one: `Só a de ${ptDate(this.date, "short")}`,
+            all: t("d.all", { n }),
+            future: t("d.future", { n: nFuture }),
+            one: t("d.one", { date: fmtDate(this.date, "short") }),
           })
           .setValue(this.scope)
           .onChange((v) => {
@@ -1313,12 +1626,12 @@ class DeleteSeriesModal extends Modal {
     }
 
     new Setting(contentEl)
-      .setName("Mandar notas que ficarem vazias para a lixeira")
-      .setDesc("Notas diárias que só tinham este compromisso (além de títulos e do template).")
+      .setName(t("d.trash"))
+      .setDesc(t("d.trashDesc"))
       .addToggle((t) => t.setValue(this.trashEmpty).onChange((v) => (this.trashEmpty = v)));
 
     new Setting(contentEl)
-      .addButton((b) => b.setButtonText("Cancelar").onClick(() => this.close()))
+      .addButton((b) => b.setButtonText(t("b.cancel")).onClick(() => this.close()))
       .addButton((b) => {
         this.btn = b;
         b.setWarning().onClick(() => this.confirm());
@@ -1328,7 +1641,7 @@ class DeleteSeriesModal extends Modal {
 
   updateButton() {
     const k = this.occurrences().length;
-    this.btn.setButtonText(k === 1 ? "Excluir" : `Excluir ${k} ocorrências`);
+    this.btn.setButtonText(k === 1 ? t("d.btn") : t("d.btnN", { n: k }));
   }
 
   async confirm() {
@@ -1339,7 +1652,7 @@ class DeleteSeriesModal extends Modal {
       this.close();
     } catch (e) {
       console.error(e);
-      new Notice(`Não foi possível excluir: ${e.message}`);
+      new Notice(t("err.delete", { msg: e.message }));
     } finally {
       this.busy = false;
     }
@@ -1367,50 +1680,71 @@ class AgendaSettingTab extends PluginSettingTab {
     const core = this.plugin.coreDailyOptions();
     const save = () => this.plugin.saveSettings();
 
-    new Setting(containerEl).setName("Notas diárias").setHeading();
+    new Setting(containerEl)
+      .setName(t("set.language"))
+      .setDesc(t("set.languageDesc"))
+      .addDropdown((dd) =>
+        dd
+          .addOptions({ auto: t("set.langAuto"), en: "English", pt: "Português" })
+          .setValue(s.language)
+          .onChange(async (v) => {
+            s.language = v;
+            setLanguage(v, obsidian);
+            await save();
+            this.display();
+          })
+      );
+
+    new Setting(containerEl).setName(t("set.daily")).setHeading();
 
     new Setting(containerEl)
-      .setName("Pasta")
-      .setDesc(`Vazio = usa a do plugin "Notas diárias" (atual: "${core.folder || "/"}").`)
-      .addText((t) => t.setPlaceholder(core.folder || "").setValue(s.folder).onChange((v) => { s.folder = v.trim(); save(); }));
+      .setName(t("set.folder"))
+      .setDesc(t("set.folderDesc", { v: core.folder || "/" }))
+      .addText((tx) => tx.setPlaceholder(core.folder || "").setValue(s.folder).onChange((v) => { s.folder = v.trim(); save(); }));
 
     new Setting(containerEl)
-      .setName("Formato do nome")
-      .setDesc(`Formato moment.js. Vazio = usa o do plugin "Notas diárias" (atual: ${core.format || "YYYY-MM-DD"}).`)
-      .addText((t) => t.setPlaceholder(core.format || "YYYY-MM-DD").setValue(s.format).onChange((v) => { s.format = v.trim(); save(); }));
+      .setName(t("set.format"))
+      .setDesc(t("set.formatDesc", { v: core.format || "YYYY-MM-DD" }))
+      .addText((tx) => tx.setPlaceholder(core.format || "YYYY-MM-DD").setValue(s.format).onChange((v) => { s.format = v.trim(); save(); }));
 
-    new Setting(containerEl).setName("Compromissos").setHeading();
-
-    new Setting(containerEl)
-      .setName("Título da seção")
-      .setDesc("Novos compromissos são inseridos sob este título (criado se não existir).")
-      .addText((t) => t.setValue(s.heading).onChange((v) => { s.heading = v; save(); }));
+    new Setting(containerEl).setName(t("set.events")).setHeading();
 
     new Setting(containerEl)
-      .setName("Ler só dentro da seção")
-      .setDesc("Se ligado, só itens com horário sob o título acima contam como compromissos. Se desligado, qualquer item com horário na nota diária conta.")
-      .addToggle((t) => t.setValue(s.onlyUnderHeading).onChange((v) => { s.onlyUnderHeading = v; save(); }));
+      .setName(t("set.heading"))
+      .setDesc(t("set.headingDesc"))
+      .addText((tx) => tx.setValue(s.heading).onChange((v) => { s.heading = v; save(); }));
 
     new Setting(containerEl)
-      .setName("Mostrar concluídos")
-      .addToggle((t) => t.setValue(s.showDone).onChange((v) => { s.showDone = v; save(); }));
+      .setName(t("set.only"))
+      .setDesc(t("set.onlyDesc"))
+      .addToggle((tg) => tg.setValue(s.onlyUnderHeading).onChange((v) => { s.onlyUnderHeading = v; save(); }));
 
     new Setting(containerEl)
-      .setName("Dias em \"Próximos\"")
+      .setName(t("set.showDone"))
+      .addToggle((tg) => tg.setValue(s.showDone).onChange((v) => { s.showDone = v; save(); }));
+
+    new Setting(containerEl)
+      .setName(t("set.days"))
       .addSlider((sl) => sl.setLimits(1, 31, 1).setValue(s.upcomingDays).setDynamicTooltip().onChange((v) => { s.upcomingDays = v; save(); }));
 
-    new Setting(containerEl).setName("Lembretes").setHeading();
+    new Setting(containerEl).setName(t("set.reminders")).setHeading();
 
     new Setting(containerEl)
-      .setName("Ativar lembretes")
-      .setDesc("Mostra um aviso (e uma notificação do sistema, se permitido) antes de cada compromisso de hoje.")
-      .addToggle((t) => t.setValue(s.remindersEnabled).onChange((v) => { s.remindersEnabled = v; save(); }));
+      .setName(t("set.remindersOn"))
+      .setDesc(t("set.remindersDesc"))
+      .addToggle((tg) => tg.setValue(s.remindersEnabled).onChange((v) => {
+        s.remindersEnabled = v;
+        save();
+        if (v && typeof Notification !== "undefined" && Notification.permission === "default") {
+          try { Notification.requestPermission(); } catch (e) { /* ignorado */ }
+        }
+      }));
 
     new Setting(containerEl)
-      .setName("Antecedência (minutos)")
-      .addText((t) => {
-        t.inputEl.type = "number";
-        t.setValue(String(s.reminderMinutes)).onChange((v) => { s.reminderMinutes = Math.max(0, parseInt(v) || 0); save(); });
+      .setName(t("set.lead"))
+      .addText((tx) => {
+        tx.inputEl.type = "number";
+        tx.setValue(String(s.reminderMinutes)).onChange((v) => { s.reminderMinutes = Math.max(0, parseInt(v) || 0); save(); });
       });
   }
 }

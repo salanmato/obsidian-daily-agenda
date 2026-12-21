@@ -192,8 +192,8 @@
   font-size: var(--font-ui-smaller);
   color: var(--text-faint);
 }
-.da-invalid {
-  border-color: var(--text-error) !important;
+.da-event-modal input.da-invalid {
+  border-color: var(--text-error);
 }
 
 /* botão de excluir aparece ao passar o mouse */

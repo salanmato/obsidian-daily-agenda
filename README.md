@@ -1,77 +1,100 @@
-# Daily Agenda — plugin para Obsidian
+# Daily Agenda
 
-Faz as notas diárias funcionarem como **agenda**, sem deixar de ser notas.
-Os compromissos ficam no próprio texto da nota do dia; o plugin só os lê e os mostra.
+Turn your daily notes into an agenda without them losing their role as notes. Your events stay as plain Markdown in each day's note. The plugin reads them and shows them as a calendar, a day list and upcoming events, and it can remind you before each one.
 
-## Como escrever um compromisso
+*[Leia em português](README.pt-BR.md)*
 
-Qualquer item de lista que **começa com um horário**, dentro de uma nota diária:
+## Writing events
+
+An event is a list item in a daily note:
 
 ```markdown
 ## Agenda
-- [ ] Pagar conta de luz
-- [ ] 09:00 | Reunião com a equipe
-- [ ] 12:00 - 13:00 | Almoço com a Ana
-- [x] 18:00 | Academia
+- [ ] Pay the electricity bill
+- [ ] 09:00 | Standup
+- [ ] 12:00 - 13:00 | Lunch with Ana
+- [x] 18:00 | Gym
 ```
 
-É neste formato que o plugin grava: `início - fim | texto`, `início | texto`, ou só o texto quando não há horário. Ele também entende o formato antigo, sem a barra (`09:00-10:00 Texto`, `9h30 Texto`).
+- **Timed events:** `start | title` or `start - end | title`, always in 24-hour time. By default, timed items count anywhere in the note.
+- **All-day events:** any list item without a time under the `## Agenda` heading. The heading name is configurable.
+- **Completed events:** check the box, either in the note or in the agenda.
+- The plugin also reads the shorter form without the bar, such as `09:00-10:00 Title` or `9h30 Title`.
 
-- Funciona com `HH:mm` ou `9h30` (sempre 24h), com ou sem checkbox, e com horário de fim opcional (`14:00-15:30`).
-- **Sem horário:** qualquer item de lista dentro da seção `## Agenda` que não comece com hora vira um compromisso do dia (aparece como "Dia todo", antes dos que têm hora, e não gera lembrete):
+Everything else in the note stays a regular note. The plugin never touches it.
 
-  ```markdown
-  ## Agenda
-  - [ ] Pagar conta de luz
-  - [ ] 09:00 | Reunião
-  ```
-- O resto da nota é texto normal e o plugin não mexe nele.
-- Por padrão, qualquer item com horário em qualquer parte da nota conta. Se quiser, nas configurações dá para ler **só os itens que estão sob o título `## Agenda`**.
+## Features
 
-## O que o plugin faz
+### Agenda panel
 
-- **Painel lateral "Agenda"** (ícone de calendário na barra lateral, ou o comando *Abrir agenda*):
-  - calendário do mês, com pontinhos nos dias que têm compromissos;
-  - os compromissos do dia selecionado: clique para ir até a linha na nota, ou marque o checkbox para concluir;
-  - uma lista dos **próximos N dias**;
-  - o compromisso que está acontecendo agora fica em verde, o próximo fica destacado e os que já passaram ficam apagados;
-  - clique duplo num dia abre a nota dele (e cria a nota se ela ainda não existir).
-- **Comando "Adicionar compromisso"**: abre uma janela para preencher o título, o dia, o horário em 24h (aceita `14:30`, `9h`, `0930`…) e a repetição. Use **Dia todo** para um compromisso sem hora. A linha é inserida sob `## Agenda`, **em ordem de horário**. Se a nota do dia não existir, ela é criada com o seu template de nota diária.
-- **Compromissos recorrentes**: na mesma janela, escolha *Repetir*. As opções são todo dia, dias úteis (seg–sex), semanal (você escolhe os dias da semana) ou mensal, sempre "a cada N" dias, semanas ou meses. A série termina depois de N vezes ou numa data. Antes de confirmar, a janela mostra quantos dias serão gerados e quantas notas diárias novas serão criadas. O plugin cria as notas que faltam e insere o compromisso em cada uma.
-  - Cada ocorrência é uma linha comum na nota do dia, então dá para editar, mover ou apagar uma ocorrência sem afetar as outras.
-  - Se uma nota já tem um compromisso com o mesmo horário e o mesmo título, ele não é duplicado. Assim, dá para rodar a mesma série de novo para estender o período.
-  - Na recorrência mensal, se o mês não tiver o dia (por exemplo, dia 31), o compromisso vai para o último dia do mês.
-  - O limite é de 366 datas por vez.
-- **Excluir compromissos e séries**: passe o mouse sobre um compromisso no painel e clique na lixeira, ou clique com o botão direito e escolha *Excluir…*. Dentro de uma nota diária, use o comando *Excluir compromisso (ou toda a série) da linha atual*. Você pode excluir:
-  - **todas as ocorrências**: todo compromisso com o mesmo título e o mesmo horário, em qualquer dia;
-  - **desta data em diante**;
-  - **só esta**.
+Open it from the ribbon icon or with the **Open agenda** command. It shows:
 
-  Os sub-itens do compromisso saem junto. As notas diárias que ficarem vazias (só títulos ou o conteúdo do template) podem ir para a lixeira; essa opção vem ligada.
-- **Lembretes**: um aviso no Obsidian, e uma notificação do sistema se você permitir, X minutos antes de cada compromisso de hoje que ainda não foi concluído.
-- **Bloco embutível**: escreva isto em qualquer nota (por exemplo, na nota de hoje ou numa página inicial):
+- a monthly calendar, with dots on days that have events;
+- the selected day's events. Click one to jump to its line, or use the checkbox to mark it done;
+- the next 7 days. The number of days is configurable;
+- today's state at a glance: the event in progress is highlighted, the next one is marked, and past ones are dimmed.
 
-  ````markdown
-  ```agenda
-  dias: 14
-  ```
-  ````
+Double-click a day to open its note, or to create it with your daily note template.
 
-## Configurações
+### Adding events
 
-| Opção | Padrão |
+Use the **Add event** command or the **+ Event** button. Pick the day, time and title. The event is inserted under `## Agenda` in time order, and the day's note is created if needed.
+
+### Recurring events
+
+In the same window, choose **Repeat**:
+
+- every day, weekdays, every week (on chosen weekdays) or every month;
+- every *N* days, weeks or months;
+- ending after *N* times or on a date.
+
+The window shows how many dates will be created and how many daily notes will be added. Each occurrence is a normal line in its day's note, so you can edit or delete one without touching the others. Running the same series again skips the days that already have it.
+
+### Deleting events and series
+
+Use the trash icon in the panel, the right-click menu, or the **Delete event on current line** command. You can delete:
+
+- all occurrences (same title and same start time);
+- from this date on;
+- only this one.
+
+Daily notes left empty can be moved to the trash.
+
+### Reminders
+
+A notice, plus a system notification if allowed, a few minutes before each of today's events.
+
+### Embedded agenda
+
+Add this code block to any note, such as a home page, to show upcoming events:
+
+````markdown
+```agenda
+days: 14
+```
+````
+
+## Settings
+
+| Setting | Default |
 |---|---|
-| Pasta e formato das notas diárias | vêm do plugin nativo *Notas diárias* (no seu cofre: pasta `daily`, formato `YYYY-MM-DD`) |
-| Título da seção | `Agenda` |
-| Ler só dentro da seção | desligado |
-| Mostrar concluídos | ligado |
-| Dias em "Próximos" | 7 |
-| Lembretes / antecedência | ligado, 10 min |
+| Language | Automatic: follows Obsidian, English or Portuguese |
+| Daily notes folder and date format | Taken from the core **Daily notes** plugin |
+| Section heading | `Agenda` |
+| Read only inside the section | Off |
+| Show completed events | On |
+| Days in "Next days" | 7 |
+| Reminders / minutes before | On, 10 minutes |
 
-## Instalação manual
+## Languages
 
-1. Copie a pasta `daily-agenda` (com `manifest.json`, `main.js` e `styles.css`) para
-   `<seu cofre>/.obsidian/plugins/daily-agenda/`.
-2. No Obsidian, abra *Configurações → Plugins da comunidade*, desative o modo restrito se ele estiver ativo, clique em recarregar e ative **Daily Agenda**.
+The interface is available in English and Portuguese. It follows Obsidian's language unless you choose one in the settings.
 
-O plugin é JavaScript puro (`main.js`) e não precisa de compilação.
+## Installation
+
+- **From Obsidian:** go to *Settings → Community plugins → Browse*, search for **Daily Agenda** and install it.
+- **Manually:** copy `main.js`, `manifest.json` and `styles.css` from the [latest release](../../releases/latest) to `<vault>/.obsidian/plugins/daily-agenda/`. Then enable the plugin in *Community plugins*.
+
+## License
+
+[MIT](LICENSE)
