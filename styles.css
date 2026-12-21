@@ -1,0 +1,455 @@
+/* Daily Agenda */
+
+.da-view {
+  padding: var(--size-4-2) var(--size-4-3);
+  font-size: var(--font-ui-small);
+}
+
+/* ---- navegação do mês ---- */
+.da-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  margin-bottom: var(--size-4-2);
+}
+.da-nav .clickable-icon {
+  font-size: 1.2em;
+  padding: 0 var(--size-4-2);
+}
+.da-month {
+  flex: 1;
+  text-align: center;
+  font-weight: var(--font-semibold);
+  text-transform: capitalize;
+}
+.da-today-btn {
+  font-size: var(--font-ui-smaller);
+}
+
+/* ---- grade ---- */
+.da-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  margin-bottom: var(--size-4-4);
+}
+.da-wd {
+  text-align: center;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  text-transform: uppercase;
+  padding-bottom: var(--size-4-1);
+}
+.da-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 0 3px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+  min-height: 2.4em;
+}
+.da-cell:hover {
+  background: var(--background-modifier-hover);
+}
+.da-cell.is-other {
+  color: var(--text-faint);
+}
+.da-cell.has-note .da-num {
+  font-weight: var(--font-semibold);
+}
+.da-cell.is-today .da-num {
+  color: var(--text-accent);
+  font-weight: var(--font-bold);
+}
+.da-cell.is-selected {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.da-cell.is-selected .da-num {
+  color: var(--text-on-accent);
+}
+.da-dots {
+  display: flex;
+  gap: 2px;
+  height: 5px;
+  margin-top: 2px;
+}
+.da-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-accent);
+}
+.da-dot.is-done {
+  background: var(--text-faint);
+}
+.da-cell.is-selected .da-dot {
+  background: var(--text-on-accent);
+}
+
+/* ---- seções ---- */
+.da-section {
+  margin-bottom: var(--size-4-4);
+}
+.da-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+  flex-wrap: wrap;
+}
+.da-section-title {
+  font-weight: var(--font-semibold);
+  text-transform: capitalize;
+  margin: var(--size-4-1) 0;
+}
+.da-actions {
+  display: flex;
+  gap: var(--size-4-1);
+}
+.da-actions button {
+  font-size: var(--font-ui-smaller);
+  padding: 2px 8px;
+  height: auto;
+}
+
+/* ---- lista de compromissos ---- */
+.da-events {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.da-event {
+  display: flex;
+  align-items: baseline;
+  gap: var(--size-4-2);
+  padding: 4px 6px;
+  border-radius: var(--radius-s);
+  border-left: 3px solid transparent;
+  cursor: pointer;
+}
+.da-event:hover {
+  background: var(--background-modifier-hover);
+}
+.da-check {
+  margin: 0;
+  flex-shrink: 0;
+  align-self: center;
+}
+.da-time {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.da-title {
+  flex: 1;
+  word-break: break-word;
+}
+.da-event.is-done .da-title {
+  text-decoration: line-through;
+  color: var(--text-faint);
+}
+.da-event.is-past {
+  opacity: 0.55;
+}
+.da-event.is-now {
+  border-left-color: var(--color-green);
+  background: rgba(var(--color-green-rgb), 0.1);
+}
+.da-event.is-next {
+  border-left-color: var(--interactive-accent);
+}
+.da-empty {
+  color: var(--text-faint);
+  font-style: italic;
+  padding: 4px 6px;
+}
+
+/* ---- próximos dias ---- */
+.da-day-head {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--size-4-2);
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  cursor: pointer;
+}
+.da-day-name {
+  font-weight: var(--font-medium);
+  text-transform: capitalize;
+}
+.da-day-date {
+  color: var(--text-muted);
+}
+
+/* bloco ```agenda``` dentro das notas */
+.block-language-agenda .da-upcoming {
+  font-size: var(--font-ui-small);
+}
+
+.da-event.is-allday .da-time {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+}
+.da-invalid {
+  border-color: var(--text-error) !important;
+}
+
+/* botão de excluir aparece ao passar o mouse */
+.da-del {
+  opacity: 0;
+  flex-shrink: 0;
+  align-self: center;
+  padding: 2px;
+  color: var(--text-faint);
+}
+.da-event:hover .da-del {
+  opacity: 1;
+}
+.da-del:hover {
+  color: var(--text-error);
+}
+.da-del svg {
+  width: 14px;
+  height: 14px;
+}
+@media (hover: none) {
+  .da-del { opacity: 0.6; }
+}
+.da-del-what {
+  margin-top: 0;
+}
+
+/* ================================================================== */
+/* Janela "Novo compromisso"                                          */
+/* ================================================================== */
+
+.da-event-modal {
+  width: min(480px, 92vw);
+}
+.da-event-modal .modal-title {
+  font-size: var(--font-ui-medium);
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--text-muted);
+  font-weight: var(--font-medium);
+}
+
+/* título grande, sem caixa */
+.da-event-modal input.da-em-title {
+  width: 100%;
+  font-size: 1.35em;
+  font-weight: var(--font-semibold);
+  border: none;
+  border-bottom: 2px solid var(--background-modifier-border);
+  border-radius: 0;
+  background: transparent;
+  padding: 6px 2px;
+  height: auto;
+  box-shadow: none;
+  margin-bottom: var(--size-4-3);
+}
+.da-event-modal input.da-em-title:focus {
+  border-bottom-color: var(--interactive-accent);
+  box-shadow: none;
+}
+
+/* linhas com ícone à esquerda */
+.da-em-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+}
+.da-em-row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-3);
+  min-height: 34px;
+}
+.da-em-icon {
+  color: var(--text-muted);
+  display: flex;
+  flex-shrink: 0;
+  width: 20px;
+  justify-content: center;
+}
+.da-em-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.da-em-body {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  flex: 1;
+}
+
+/* botões tipo "pílula" */
+.da-event-modal button.da-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius-l);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: none;
+  color: var(--text-normal);
+  font-weight: var(--font-normal);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.da-event-modal button.da-chip:hover {
+  border-color: var(--interactive-accent);
+}
+.da-chip-icon {
+  display: flex;
+  color: var(--text-muted);
+}
+.da-chip-icon svg {
+  width: 14px;
+  height: 14px;
+}
+.da-event-modal button.da-chip-toggle.is-active {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+/* seletor de data nativo escondido atrás do botão */
+.da-date-pick {
+  position: relative;
+  display: inline-flex;
+}
+.da-date-native {
+  position: absolute;
+  inset: auto 0 0 0;
+  width: 100%;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+  border: 0;
+  padding: 0;
+}
+
+.da-em-quick {
+  display: flex;
+  gap: 2px;
+}
+.da-event-modal button.da-link-btn {
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: var(--text-accent);
+  padding: 2px 6px;
+  height: auto;
+  font-size: var(--font-ui-small);
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: var(--font-normal);
+}
+.da-event-modal button.da-link-btn:hover {
+  text-decoration: underline;
+}
+
+/* campos de hora e números */
+.da-event-modal input.da-time-input {
+  width: 4.2em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  height: 30px;
+  padding: 0 4px;
+}
+.da-event-modal input.da-num-input {
+  width: 3.6em;
+  text-align: center;
+  height: 30px;
+  padding: 0 4px;
+}
+.da-em-dash {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.da-event-modal select.dropdown {
+  height: 30px;
+}
+
+/* painel de recorrência */
+.da-em-rec {
+  margin: var(--size-4-2) 0 0 calc(20px + var(--size-4-3));
+  padding: var(--size-4-3);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+}
+.da-em-rec.is-hidden {
+  display: none;
+}
+.da-em-rec-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  font-size: var(--font-ui-small);
+}
+.da-em-rec-line > span:first-child {
+  min-width: 4.5em;
+  color: var(--text-muted);
+}
+.da-weekdays {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.da-event-modal button.da-wd-btn {
+  width: 34px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: var(--font-ui-smaller);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: none;
+  color: var(--text-normal);
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: var(--font-normal);
+}
+.da-event-modal button.da-wd-btn.is-active {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+/* rodapé */
+.da-em-footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--size-4-3);
+  margin-top: var(--size-4-5);
+  padding-top: var(--size-4-3);
+  border-top: 1px solid var(--background-modifier-border);
+}
+.da-em-summary {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.da-em-sum-main {
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
+.da-em-warn {
+  color: var(--text-error);
+}
+.da-em-buttons {
+  display: flex;
+  gap: var(--size-4-2);
+  flex-shrink: 0;
+}

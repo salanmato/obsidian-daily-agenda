@@ -1,0 +1,9 @@
+{
+  "id": "daily-agenda",
+  "name": "Daily Agenda",
+  "version": "0.1.0",
+  "minAppVersion": "1.4.0",
+  "description": "Transforma as notas diárias em uma agenda: compromissos com horário, calendário mensal, próximos eventos e lembretes.",
+  "author": "salanmato",
+  "isDesktopOnly": false
+}
