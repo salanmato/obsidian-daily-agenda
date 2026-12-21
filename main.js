@@ -981,7 +981,7 @@ class DailyAgendaPlugin extends Plugin {
       if (diff <= lead && diff > -1 && !this.notified.has(key)) {
         this.notified.add(key);
         const when = diff < 1 ? t("n.reminderNow") : t("n.reminderIn", { n: Math.round(diff) });
-        const msg = `${ev.start} — ${ev.title} (${when})`;
+        const msg = `${ev.start} — ${displayTitle(ev.title)} (${when})`;
         new Notice(`⏰ ${msg}`, 15000);
         try {
           if (typeof Notification !== "undefined" && Notification.permission === "granted") {
@@ -996,6 +996,23 @@ class DailyAgendaPlugin extends Plugin {
 
 function today() {
   return moment().format("YYYY-MM-DD");
+}
+
+/**
+ * Texto do compromisso para exibir: tira a sintaxe de links.
+ *   [[Página]] → Página · [[Página|Apelido]] → Apelido · [[Página#Seção]] → Página › Seção
+ *   [texto](url) → texto
+ * A nota em si não muda.
+ */
+function displayTitle(s) {
+  return String(s)
+    .replace(/!?\[\[([^\]|#]*)(#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (_, page, sec, alias) => {
+      if (alias) return alias;
+      const section = sec ? sec.slice(1).replace(/^\^/, "") : "";
+      if (page && section) return `${page} › ${section}`;
+      return page || section;
+    })
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
 }
 
 /** Predicado: é "o mesmo" compromisso? (mesmo título e mesmo início) */
@@ -1097,7 +1114,7 @@ function renderEventList(container, plugin, date, entry, opts = {}) {
       cls: "da-time",
       text: ev.allDay ? t("ev.allDay") : ev.end ? `${ev.start}–${ev.end}` : ev.start,
     });
-    row.createSpan({ cls: "da-title", text: ev.title });
+    row.createSpan({ cls: "da-title", text: displayTitle(ev.title) });
     const del = row.createSpan({ cls: "da-del clickable-icon" });
     setIcon(del, "trash-2");
     del.setAttr("aria-label", t("ev.delete"));
@@ -1591,7 +1608,7 @@ class DeleteSeriesModal extends Modal {
 
     const when = ev.allDay ? t("d.noTime") : ev.end ? `${ev.start}–${ev.end}` : ev.start;
     contentEl.createEl("p", { cls: "da-del-what" }).append(
-      createEl("strong", { text: ev.title }),
+      createEl("strong", { text: displayTitle(ev.title) }),
       ` · ${when}`
     );
 
@@ -1751,3 +1768,4 @@ class AgendaSettingTab extends PluginSettingTab {
 
 module.exports = DailyAgendaPlugin;
 module.exports.parseEvents = parseEvents; // usado nos testes
+module.exports.displayTitle = displayTitle;
