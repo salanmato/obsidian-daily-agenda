@@ -1,7 +1,7 @@
 {
   "id": "daily-agenda",
   "name": "Daily Agenda",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "1.4.0",
   "description": "Turn your daily notes into an agenda with timed and all-day events, a monthly calendar, recurring events and reminders.",
   "author": "salanmato",
