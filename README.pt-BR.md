@@ -20,7 +20,7 @@ Qualquer item de lista que **começa com um horário**, dentro de uma nota diár
 É neste formato que o plugin grava: `início - fim | texto`, `início | texto`, ou só o texto quando não há horário. Ele também entende o formato antigo, sem a barra (`09:00-10:00 Texto`, `9h30 Texto`).
 
 - Funciona com `HH:mm` ou `9h30` (sempre 24h), com ou sem checkbox, e com horário de fim opcional (`14:00-15:30`).
-- **Sem horário:** qualquer item de lista dentro da seção `## Agenda` que não comece com hora vira um compromisso do dia (aparece como "Dia todo", antes dos que têm hora, e não gera lembrete):
+- **Sem horário:** qualquer checkbox (`- [ ]`) dentro da seção `## Agenda` que não comece com hora vira um compromisso do dia (aparece como "Dia todo", antes dos que têm hora, e não gera lembrete):
 
   ```markdown
   ## Agenda
@@ -28,9 +28,10 @@ Qualquer item de lista que **começa com um horário**, dentro de uma nota diár
   - [ ] 09:00 | Reunião
   ```
 - O resto da nota é texto normal e o plugin não mexe nele.
-- **Tarefas:** itens sem horário sob `## Tarefas` viram tarefas do dia, com lista própria no painel.
+- **Suas anotações:** o resto continua sendo nota. Tópicos sem checkbox (`- texto`) nunca viram compromisso do dia nem tarefa.
+- **Tarefas:** checkboxes sem horário sob `## Tarefas` viram tarefas do dia, com lista própria no painel.
 - **Outros títulos:** `Day planner` também é lido como agenda, e `A fazer`, `Tasks` e `To do` como tarefas. Dá para mudar esses nomes nas configurações.
-- Por padrão, qualquer item com horário em qualquer parte da nota conta. Se quiser, nas configurações dá para ler **só os itens que estão sob o título `## Agenda`**.
+- Por padrão, qualquer checkbox com horário em qualquer parte da nota conta. Se quiser, nas configurações dá para ler **só os itens que estão sob o título `## Agenda`**.
 
 ## O que o plugin faz
 

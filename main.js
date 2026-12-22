@@ -37,6 +37,7 @@ const DEFAULT_SETTINGS = {
   otherHeadings: "Day planner", // outros títulos lidos como agenda (separados por vírgula)
   taskHeading: "", // vazio = "Tasks" / "Tarefas", conforme o idioma
   otherTaskHeadings: "Tasks, To do, Tarefas, A fazer",
+  notesSection: true, // notas criadas pelo plugin ganham uma seção "Notas" para escrever
   onlyUnderHeading: false,
   remindersEnabled: true,
   reminderMinutes: 10,
@@ -179,15 +180,19 @@ const STRINGS = {
     "set.formatDesc": "Moment.js format. Leave empty to use the Daily notes core plugin's format (currently {v}).",
     "set.events": "Events",
     "set.heading": "Section heading",
-    "set.headingDesc": "New events are added under this heading (created if missing). List items without a time under it are all-day events.",
+    "set.headingDesc": "New events are added under this heading (created if missing). Checkboxes without a time under it are all-day events; plain list items are just notes.",
     "set.only": "Read only inside the section",
-    "set.onlyDesc": "When on, only timed items under the heading above count as events. When off, any timed list item in a daily note counts.",
+    "set.onlyDesc": "When on, only timed items under the heading above count as events. When off, any checkbox with a time in a daily note counts.",
     "set.showDone": "Show completed events",
     "set.days": "Days in \"Next days\"",
     "set.reminders": "Reminders",
     "set.remindersOn": "Enable reminders",
     "set.remindersDesc": "Shows a notice (and a system notification, if allowed) before each of today's events.",
     "set.lead": "Minutes before",
+
+    "notes.heading": "Notes",
+    "set.notesSection": "Space for notes",
+    "set.notesSectionDesc": "When an event creates a daily note, also add a \"Notes\" heading to write under.",
 
     // tarefas
     "cmd.addTask": "Add task",
@@ -215,7 +220,7 @@ const STRINGS = {
     "set.otherHeadings": "Other agenda headings",
     "set.otherHeadingsDesc": "Also read as this section, separated by commas.",
     "set.taskHeading": "Tasks heading",
-    "set.taskHeadingDesc": "New tasks are added under this heading (created if missing). List items without a time under it are tasks.",
+    "set.taskHeadingDesc": "New tasks are added under this heading (created if missing). Checkboxes without a time under it are tasks.",
     "set.otherTaskHeadings": "Other task headings",
   },
 
@@ -332,15 +337,19 @@ const STRINGS = {
     "set.formatDesc": "Formato moment.js. Vazio = usa o do plugin nativo \"Notas diárias\" (atual: {v}).",
     "set.events": "Compromissos",
     "set.heading": "Título da seção",
-    "set.headingDesc": "Novos compromissos são inseridos sob este título (criado se não existir). Itens sem horário sob ele são compromissos do dia todo.",
+    "set.headingDesc": "Novos compromissos são inseridos sob este título (criado se não existir). Checkboxes sem horário sob ele são compromissos do dia todo; tópicos comuns são só anotações.",
     "set.only": "Ler só dentro da seção",
-    "set.onlyDesc": "Se ligado, só itens com horário sob o título acima contam como compromissos. Se desligado, qualquer item com horário na nota diária conta.",
+    "set.onlyDesc": "Se ligado, só itens com horário sob o título acima contam como compromissos. Se desligado, qualquer checkbox com horário na nota diária conta.",
     "set.showDone": "Mostrar concluídos",
     "set.days": "Dias em \"Próximos\"",
     "set.reminders": "Lembretes",
     "set.remindersOn": "Ativar lembretes",
     "set.remindersDesc": "Mostra um aviso (e uma notificação do sistema, se permitido) antes de cada compromisso de hoje.",
     "set.lead": "Antecedência (minutos)",
+
+    "notes.heading": "Notas",
+    "set.notesSection": "Espaço para anotações",
+    "set.notesSectionDesc": "Quando um compromisso cria a nota do dia, inclui também o título \"Notas\" para você escrever embaixo.",
 
     // tarefas
     "cmd.addTask": "Adicionar tarefa",
@@ -368,7 +377,7 @@ const STRINGS = {
     "set.otherHeadings": "Outros títulos de agenda",
     "set.otherHeadingsDesc": "Também lidos como essa seção, separados por vírgula.",
     "set.taskHeading": "Título das tarefas",
-    "set.taskHeadingDesc": "Novas tarefas são inseridas sob este título (criado se não existir). Itens sem horário sob ele são tarefas.",
+    "set.taskHeadingDesc": "Novas tarefas são inseridas sob este título (criado se não existir). Checkboxes sem horário sob ele são tarefas.",
     "set.otherTaskHeadings": "Outros títulos de tarefas",
   },
 };
@@ -489,9 +498,12 @@ function headingMatches(text, names) {
   });
 }
 
+/** Títulos da parte livre da nota: nada ali herda a seção da agenda. */
+const NOTES_HEADINGS = ["Notes", "Notas"];
+
 /**
  * Função que, a cada título lido, diz em que seção estamos: "event", "task" ou null.
- * Subtítulos herdam a seção do título acima deles.
+ * Subtítulos herdam a seção do título acima deles, menos "Notas".
  */
 function sectionTracker(opts) {
   const eventNames = sectionNames(opts, "event");
@@ -500,7 +512,8 @@ function sectionTracker(opts) {
   return (level, text) => {
     while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
     const parent = stack.length ? stack[stack.length - 1].kind : null;
-    const kind = headingMatches(text, eventNames) ? "event" : headingMatches(text, taskNames) ? "task" : parent;
+    const kind = headingMatches(text, eventNames) ? "event" : headingMatches(text, taskNames) ? "task"
+      : headingMatches(text, NOTES_HEADINGS) ? null : parent;
     stack.push({ level, kind });
     return kind;
   };
@@ -510,9 +523,10 @@ function sectionTracker(opts) {
  * Compromissos e tarefas de uma nota diária (`kind`: "event" ou "task"):
  *  - itens de lista que começam com horário (em qualquer lugar da nota, ou só na
  *    seção Agenda se `onlyUnderHeading`);
- *  - itens de lista SEM horário que estejam dentro da seção Agenda (compromissos
- *    do dia, sem hora marcada);
- *  - itens de lista SEM horário dentro da seção Tarefas (tarefas).
+ *  - itens com checkbox e SEM horário dentro da seção Agenda (compromissos do dia,
+ *    sem hora marcada) ou da seção Tarefas (tarefas).
+ * O resto é anotação e não entra na agenda: tópicos comuns ("- texto") e, fora das
+ * seções, tópicos com horário mas sem checkbox.
  */
 function parseEvents(content, opts) {
   const lines = content.split("\n");
@@ -541,7 +555,7 @@ function parseEvents(content, opts) {
     }
 
     const m = EVENT_RE.exec(line);
-    if (m && (section || !opts.onlyUnderHeading)) {
+    if (m && (section || (!opts.onlyUnderHeading && m[3] !== undefined))) {
       const sh = +m[4], sm = +m[5];
       if (sh <= 23 && sm <= 59) {
         let end = null;
@@ -567,7 +581,7 @@ function parseEvents(content, opts) {
     // sem horário: só itens de primeiro nível dentro da seção Agenda ou Tarefas
     if (!section) continue;
     const it = ITEM_RE.exec(line);
-    if (!it || it[1].length || !it[4] || /^\[.\]$/.test(it[4])) continue;
+    if (!it || it[1].length || !it[4] || it[3] === undefined) continue; // sem checkbox = anotação
     events.push({
       line: i,
       start: null,
@@ -575,8 +589,8 @@ function parseEvents(content, opts) {
       allDay: true,
       kind: section,
       title: it[4],
-      checkbox: it[3] !== undefined,
-      done: it[3] !== undefined && it[3] !== " ",
+      checkbox: true,
+      done: it[3] !== " ",
       raw: line,
     });
   }
@@ -941,7 +955,20 @@ class DailyAgendaPlugin extends Plugin {
       }
 
       if (headingName && hIdx === -1) {
-        // não existe a seção: cria no fim
+        // não existe a seção: cria antes de "Notas" ou, se não houver, no fim
+        const notesAt = lines.findIndex((l) => {
+          const h = HEADING_RE.exec(l);
+          return h && headingMatches(h[2], NOTES_HEADINGS);
+        });
+        if (notesAt !== -1) {
+          const gap = notesAt > 0 && lines[notesAt - 1].trim() ? [""] : [];
+          lines.splice(notesAt, 0, ...gap, `## ${headingName}`, text, "");
+          return lines.join("\n");
+        }
+        // nota em branco: deixa um lugar para escrever
+        if (!content.trim() && this.settings.notesSection) {
+          return `## ${headingName}\n${text}\n\n## ${t("notes.heading")}\n`;
+        }
         while (lines.length && lines[lines.length - 1].trim() === "") lines.pop();
         if (lines.length) lines.push("");
         lines.push(`## ${headingName}`, text, "");
@@ -1939,6 +1966,11 @@ class AgendaSettingTab extends PluginSettingTab {
       .setName(t("set.otherTaskHeadings"))
       .setDesc(t("set.otherHeadingsDesc"))
       .addText((tx) => tx.setValue(s.otherTaskHeadings).onChange((v) => { s.otherTaskHeadings = v; save(); }));
+
+    new Setting(containerEl)
+      .setName(t("set.notesSection"))
+      .setDesc(t("set.notesSectionDesc"))
+      .addToggle((tg) => tg.setValue(s.notesSection).onChange((v) => { s.notesSection = v; save(); }));
 
     new Setting(containerEl)
       .setName(t("set.only"))
