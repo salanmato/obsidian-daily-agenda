@@ -34,6 +34,9 @@ const DEFAULT_SETTINGS = {
   folder: "", // vazio = usar as configurações do plugin nativo "Notas diárias"
   format: "", // vazio = usar as configurações do plugin nativo "Notas diárias"
   heading: "Agenda",
+  otherHeadings: "Day planner", // outros títulos lidos como agenda (separados por vírgula)
+  taskHeading: "", // vazio = "Tasks" / "Tarefas", conforme o idioma
+  otherTaskHeadings: "Tasks, To do, Tarefas, A fazer",
   onlyUnderHeading: false,
   remindersEnabled: true,
   reminderMinutes: 10,
@@ -42,9 +45,9 @@ const DEFAULT_SETTINGS = {
 };
 
 // Formato gravado:  "- [ ] 12:00 - 13:00 | Texto"  |  "- [ ] 12:00 | Texto"
-// Também lê o antigo: "- [ ] 09:00-10:00 Texto"  |  "* 9h30 Texto"
+// Também lê: "09:00-10:00 Texto" | "9h30 Texto" | "17:00 - 22:00 - Texto" | "20:00 - 22:00: Texto"
 const EVENT_RE =
-  /^(\s*)([-*+])\s+(?:\[(.)\]\s+)?(\d{1,2})[:h](\d{2})(?:\s*[-–]\s*(\d{1,2})[:h](\d{2}))?(?:\s*\|\s*|\s+)(.+?)\s*$/;
+  /^(\s*)([-*+])\s+(?:\[(.)\]\s+)?(\d{1,2})[:h](\d{2})(?:\s*[-–]\s*(\d{1,2})[:h](\d{2}))?(?:\s*\|\s*|\s*[-–—:]\s+|\s+)(.+?)\s*$/;
 // qualquer item de lista (usado para compromissos sem horário dentro da seção Agenda)
 const ITEM_RE = /^(\s*)([-*+])\s+(?:\[(.)\]\s+)?(.*?)\s*$/;
 const HEADING_RE = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
@@ -185,6 +188,35 @@ const STRINGS = {
     "set.remindersOn": "Enable reminders",
     "set.remindersDesc": "Shows a notice (and a system notification, if allowed) before each of today's events.",
     "set.lead": "Minutes before",
+
+    // tarefas
+    "cmd.addTask": "Add task",
+    "kind.event": "Event",
+    "kind.task": "Task",
+    "task.heading": "Tasks",
+    "task.title": "Tasks",
+    "task.add": "+ Task",
+    "task.empty": "No tasks on this day.",
+    "ev.task": "Task",
+    "cell.count.task_one": "{n} task",
+    "cell.count.task_other": "{n} tasks",
+    "n.added.task": "Task added on {date}",
+    "n.exists.task": "This task already exists on {date}",
+    "n.creating.task": "Creating {n} tasks…",
+    "n.addedMany.task_one": "{n} task added",
+    "n.addedMany.task_other": "{n} tasks added",
+    "n.deleted.task_one": "{n} task deleted",
+    "n.deleted.task_other": "{n} tasks deleted",
+    "m.title.task": "New task",
+    "m.what.task": "What needs to be done?",
+    "s.count.task": "{n} tasks",
+    "v.title.task": "Write what the task is.",
+    "d.title.task": "Delete task",
+    "set.otherHeadings": "Other agenda headings",
+    "set.otherHeadingsDesc": "Also read as this section, separated by commas.",
+    "set.taskHeading": "Tasks heading",
+    "set.taskHeadingDesc": "New tasks are added under this heading (created if missing). List items without a time under it are tasks.",
+    "set.otherTaskHeadings": "Other task headings",
   },
 
   pt: {
@@ -309,6 +341,35 @@ const STRINGS = {
     "set.remindersOn": "Ativar lembretes",
     "set.remindersDesc": "Mostra um aviso (e uma notificação do sistema, se permitido) antes de cada compromisso de hoje.",
     "set.lead": "Antecedência (minutos)",
+
+    // tarefas
+    "cmd.addTask": "Adicionar tarefa",
+    "kind.event": "Compromisso",
+    "kind.task": "Tarefa",
+    "task.heading": "Tarefas",
+    "task.title": "Tarefas",
+    "task.add": "+ Tarefa",
+    "task.empty": "Nenhuma tarefa neste dia.",
+    "ev.task": "Tarefa",
+    "cell.count.task_one": "{n} tarefa",
+    "cell.count.task_other": "{n} tarefas",
+    "n.added.task": "Tarefa adicionada em {date}",
+    "n.exists.task": "Já existe essa tarefa em {date}",
+    "n.creating.task": "Criando {n} tarefas…",
+    "n.addedMany.task_one": "{n} tarefa adicionada",
+    "n.addedMany.task_other": "{n} tarefas adicionadas",
+    "n.deleted.task_one": "{n} tarefa excluída",
+    "n.deleted.task_other": "{n} tarefas excluídas",
+    "m.title.task": "Nova tarefa",
+    "m.what.task": "O que precisa ser feito?",
+    "s.count.task": "{n} tarefas",
+    "v.title.task": "Escreva o que é a tarefa.",
+    "d.title.task": "Excluir tarefa",
+    "set.otherHeadings": "Outros títulos de agenda",
+    "set.otherHeadingsDesc": "Também lidos como essa seção, separados por vírgula.",
+    "set.taskHeading": "Título das tarefas",
+    "set.taskHeadingDesc": "Novas tarefas são inseridas sob este título (criado se não existir). Itens sem horário sob ele são tarefas.",
+    "set.otherTaskHeadings": "Outros títulos de tarefas",
   },
 };
 
@@ -348,6 +409,9 @@ function t(key, vars) {
   if (vars) s = s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? String(vars[k]) : ""));
   return s;
 }
+
+/** Chave do texto conforme o tipo: "n.added" ou "n.added.task". */
+const forKind = (key, kind) => (kind === "task" ? `${key}.task` : key);
 
 /** Texto no singular/plural conforme n. */
 function tn(key, n, vars) {
@@ -406,21 +470,57 @@ function parseTime(input) {
 /* Parser                                                              */
 /* ------------------------------------------------------------------ */
 
+const normHeading = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+
+/** Títulos de seção de cada tipo; o primeiro é o usado ao criar uma seção nova. */
+function sectionNames(opts, kind) {
+  const [main, others] = kind === "task"
+    ? [(opts.taskHeading || "").trim() || t("task.heading"), opts.otherTaskHeadings]
+    : [opts.heading, opts.otherHeadings];
+  return [main, ...String(others || "").split(",")].map((n) => String(n || "").trim()).filter(Boolean);
+}
+
+/** O título é um destes nomes? Aceita complemento: "Day planner — 2026-11-13". */
+function headingMatches(text, names) {
+  const h = normHeading(text);
+  return names.some((name) => {
+    const n = normHeading(name);
+    return h === n || (h.startsWith(n) && /^\s*[-–—:]/.test(h.slice(n.length)));
+  });
+}
+
 /**
- * Compromissos de uma nota diária:
+ * Função que, a cada título lido, diz em que seção estamos: "event", "task" ou null.
+ * Subtítulos herdam a seção do título acima deles.
+ */
+function sectionTracker(opts) {
+  const eventNames = sectionNames(opts, "event");
+  const taskNames = sectionNames(opts, "task");
+  const stack = [];
+  return (level, text) => {
+    while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
+    const parent = stack.length ? stack[stack.length - 1].kind : null;
+    const kind = headingMatches(text, eventNames) ? "event" : headingMatches(text, taskNames) ? "task" : parent;
+    stack.push({ level, kind });
+    return kind;
+  };
+}
+
+/**
+ * Compromissos e tarefas de uma nota diária (`kind`: "event" ou "task"):
  *  - itens de lista que começam com horário (em qualquer lugar da nota, ou só na
  *    seção Agenda se `onlyUnderHeading`);
  *  - itens de lista SEM horário que estejam dentro da seção Agenda (compromissos
- *    do dia, sem hora marcada).
+ *    do dia, sem hora marcada);
+ *  - itens de lista SEM horário dentro da seção Tarefas (tarefas).
  */
 function parseEvents(content, opts) {
   const lines = content.split("\n");
   const events = [];
-  let inAgenda = false;
-  let agendaLevel = 0;
+  let section = null;
+  const enter = sectionTracker(opts);
   let inCode = false;
   let inFrontmatter = lines[0] === "---";
-  const target = (opts.heading || "").trim().toLowerCase();
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -436,18 +536,12 @@ function parseEvents(content, opts) {
 
     const h = HEADING_RE.exec(line);
     if (h) {
-      const level = h[1].length;
-      if (target && h[2].trim().toLowerCase() === target) {
-        inAgenda = true;
-        agendaLevel = level;
-      } else if (inAgenda && level <= agendaLevel) {
-        inAgenda = false;
-      }
+      section = enter(h[1].length, h[2]);
       continue;
     }
 
     const m = EVENT_RE.exec(line);
-    if (m && (inAgenda || !opts.onlyUnderHeading)) {
+    if (m && (section || !opts.onlyUnderHeading)) {
       const sh = +m[4], sm = +m[5];
       if (sh <= 23 && sm <= 59) {
         let end = null;
@@ -460,6 +554,7 @@ function parseEvents(content, opts) {
           start: `${pad(sh)}:${pad(sm)}`,
           end,
           allDay: false,
+          kind: "event",
           title: m[8],
           checkbox: m[3] !== undefined,
           done: m[3] !== undefined && m[3] !== " ",
@@ -469,23 +564,25 @@ function parseEvents(content, opts) {
       }
     }
 
-    // sem horário: só itens de primeiro nível dentro da seção Agenda
-    if (!inAgenda) continue;
+    // sem horário: só itens de primeiro nível dentro da seção Agenda ou Tarefas
+    if (!section) continue;
     const it = ITEM_RE.exec(line);
-    if (!it || it[1].length || !it[4]) continue;
+    if (!it || it[1].length || !it[4] || /^\[.\]$/.test(it[4])) continue;
     events.push({
       line: i,
       start: null,
       end: null,
       allDay: true,
+      kind: section,
       title: it[4],
       checkbox: it[3] !== undefined,
       done: it[3] !== undefined && it[3] !== " ",
       raw: line,
     });
   }
-  // sem horário primeiro (na ordem da nota), depois por horário
+  // compromissos (sem horário primeiro, depois por horário) e, no fim, as tarefas na ordem da nota
   events.sort((a, b) =>
+    (a.kind === b.kind ? 0 : a.kind === "task" ? 1 : -1) ||
     (a.allDay === b.allDay ? 0 : a.allDay ? -1 : 1) ||
     (a.start || "").localeCompare(b.start || "") ||
     a.line - b.line
@@ -507,6 +604,7 @@ class DailyAgendaPlugin extends Plugin {
     this.index = new Map();
     this.listeners = new Set();
     this.notified = new Set();
+    this.readSeq = new Map(); // caminho -> nº da leitura mais recente
     this.notifyChange = debounce(() => this.listeners.forEach((fn) => fn()), 150, true);
 
     this.registerView(VIEW_TYPE, (leaf) => new AgendaView(leaf, this));
@@ -522,6 +620,11 @@ class DailyAgendaPlugin extends Plugin {
       id: "add-event",
       name: t("cmd.add"),
       callback: () => new EventModal(this.app, this, this.dateOfActiveNote() || today()).open(),
+    });
+    this.addCommand({
+      id: "add-task",
+      name: t("cmd.addTask"),
+      callback: () => new EventModal(this.app, this, this.dateOfActiveNote() || today(), "task").open(),
     });
     this.addCommand({
       id: "delete-event",
@@ -562,7 +665,6 @@ class DailyAgendaPlugin extends Plugin {
     });
 
     this.app.workspace.onLayoutReady(async () => {
-      await this.rebuildIndex();
       const onChange = (file) => {
         if (file instanceof TFile) this.reindexFile(file);
       };
@@ -580,6 +682,17 @@ class DailyAgendaPlugin extends Plugin {
           this.notifyChange();
         })
       );
+      // enquanto se digita: atualiza a agenda sem esperar a nota ser salva
+      this.registerEvent(
+        this.app.workspace.on("editor-change", (editor, info) => {
+          if (info && info.file) this.indexContent(info.file, editor.getValue());
+        })
+      );
+      // pasta/formato das notas diárias trocados nas opções do Obsidian
+      this.registerDomEvent(window, "focus", () => this.refreshCoreConfig());
+      this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.refreshCoreConfig()));
+      // os eventos são registrados antes da leitura, para não perder mudanças feitas durante ela
+      await this.rebuildIndex();
       this.checkReminders();
     });
 
@@ -618,6 +731,13 @@ class DailyAgendaPlugin extends Plugin {
     } catch (e) {
       this.coreDaily = {};
     }
+  }
+
+  /** Relê as opções das notas diárias e, se mudaram, refaz o índice. */
+  async refreshCoreConfig() {
+    const before = JSON.stringify(this.coreDaily);
+    await this.loadCoreDailyConfig();
+    if (JSON.stringify(this.coreDaily) !== before) await this.rebuildIndex();
   }
 
   coreDailyOptions() {
@@ -671,22 +791,39 @@ class DailyAgendaPlugin extends Plugin {
   /* --------- índice --------- */
 
   async rebuildIndex() {
-    this.index.clear();
     const files = this.app.vault.getMarkdownFiles();
-    await Promise.all(files.map((f) => this.reindexFile(f, true)));
+    const paths = new Set(files.map((f) => f.path));
+    for (const path of [...this.index.keys()]) if (!paths.has(path)) this.index.delete(path);
+    await Promise.all(files.map((f) => this.reindexFile(f)));
     this.notifyChange();
   }
 
-  async reindexFile(file, silent) {
-    const date = this.dateOfFile(file);
-    if (!date) {
-      if (this.index.delete(file.path) && !silent) this.notifyChange();
+  async reindexFile(file) {
+    if (!this.dateOfFile(file)) {
+      if (this.index.delete(file.path)) this.notifyChange();
       return;
     }
+    // se outra leitura da mesma nota começar depois, só a mais nova vale
+    const seq = (this.readSeq.get(file.path) || 0) + 1;
+    this.readSeq.set(file.path, seq);
     const content = await this.app.vault.cachedRead(file);
-    const events = parseEvents(content, this.settings);
-    this.index.set(file.path, { date, file, events });
-    if (!silent) this.notifyChange();
+    if (this.readSeq.get(file.path) !== seq) return;
+    if (this.app.vault.getAbstractFileByPath(file.path) !== file) return; // apagada ou renomeada
+    this.setEntry(file, content);
+  }
+
+  /** Indexa um conteúdo já em mãos (o texto do editor), descartando leituras em andamento. */
+  indexContent(file, content) {
+    if (!this.dateOfFile(file)) return;
+    this.readSeq.set(file.path, (this.readSeq.get(file.path) || 0) + 1);
+    this.setEntry(file, content);
+  }
+
+  setEntry(file, content) {
+    const date = this.dateOfFile(file);
+    if (!date) return;
+    this.index.set(file.path, { date, file, events: parseEvents(content, this.settings) });
+    this.notifyChange();
   }
 
   /** Map<YYYY-MM-DD, {file, events}> */
@@ -772,7 +909,9 @@ class DailyAgendaPlugin extends Plugin {
   async addEvent(date, start, end, title, opts = {}) {
     start = start || null;
     end = start ? end || null : null;
-    const headingName = (this.settings.heading || "").trim();
+    const kind = opts.kind === "task" ? "task" : "event";
+    const names = sectionNames(this.settings, kind);
+    const headingName = names[0] || "";
     if (!start && !headingName) {
       throw new Error(t("err.noHeading"));
     }
@@ -786,19 +925,19 @@ class DailyAgendaPlugin extends Plugin {
       // já existe um compromisso igual (mesmo horário, ou ambos sem horário, e mesmo título)? não duplica
       const want = title.trim().toLowerCase();
       const dup = parseEvents(content, this.settings).some(
-        (e) => e.start === start && e.title.trim().toLowerCase() === want
+        (e) => e.kind === kind && e.start === start && e.title.trim().toLowerCase() === want
       );
       if (dup) { added = false; return content; }
 
       const lines = content.length ? content.split("\n") : [];
-      let hIdx = -1, hLevel = 0;
-      if (headingName) {
-        for (let i = 0; i < lines.length; i++) {
-          const h = HEADING_RE.exec(lines[i]);
-          if (h && h[2].trim().toLowerCase() === headingName.toLowerCase()) {
-            hIdx = i; hLevel = h[1].length; break;
-          }
-        }
+      // a seção com o título principal; se não houver, uma com título alternativo (ex.: "Day planner")
+      let hIdx = -1;
+      for (const group of [[headingName], names]) {
+        if (!headingName || hIdx !== -1) break;
+        hIdx = lines.findIndex((l) => {
+          const h = HEADING_RE.exec(l);
+          return h && headingMatches(h[2], group);
+        });
       }
 
       if (headingName && hIdx === -1) {
@@ -809,12 +948,12 @@ class DailyAgendaPlugin extends Plugin {
         return lines.join("\n");
       }
 
-      // limites da seção (ou da nota inteira, se não houver título configurado)
+      // limites da seção, até o próximo título (ou da nota inteira, se não houver título configurado)
       const from = hIdx + 1;
       let to = lines.length;
       for (let i = from; i < lines.length; i++) {
         const h = HEADING_RE.exec(lines[i]);
-        if (h && hIdx !== -1 && h[1].length <= hLevel) { to = i; break; }
+        if (h && hIdx !== -1) { to = i; break; }
       }
 
       // ordem: itens sem horário (chave "") primeiro, depois por horário
@@ -846,25 +985,25 @@ class DailyAgendaPlugin extends Plugin {
       return lines.join("\n");
     });
     if (!opts.silent) {
-      new Notice(t(added ? "n.added" : "n.exists", { date: fmtDate(date, "medium") }));
+      new Notice(t(forKind(added ? "n.added" : "n.exists", kind), { date: fmtDate(date, "medium") }));
     }
     return added;
   }
 
   /** Adiciona o mesmo compromisso em várias datas, criando as notas que faltarem. */
-  async addRecurring(dates, start, end, title) {
-    const progress = new Notice(t("n.creating", { n: dates.length }), 0);
+  async addRecurring(dates, start, end, title, kind = "event") {
+    const progress = new Notice(t(forKind("n.creating", kind), { n: dates.length }), 0);
     let added = 0, skipped = 0, created = 0;
     try {
       for (const date of dates) {
         if (!this.fileForDate(date)) created++;
-        if (await this.addEvent(date, start, end, title, { silent: true })) added++;
+        if (await this.addEvent(date, start, end, title, { silent: true, kind })) added++;
         else skipped++;
       }
     } finally {
       progress.hide();
     }
-    const parts = [tn("n.addedMany", added)];
+    const parts = [tn(forKind("n.addedMany", kind), added)];
     if (created) parts.push(tn("n.notesCreated", created));
     if (skipped) parts.push(t("n.skipped", { n: skipped }));
     new Notice(parts.join(" · "), 8000);
@@ -873,15 +1012,20 @@ class DailyAgendaPlugin extends Plugin {
   async toggleEvent(file, ev) {
     await this.app.vault.process(file, (content) => {
       const lines = content.split("\n");
-      const line = lines[ev.line];
-      if (line !== ev.raw) {
-        new Notice(t("n.changed"));
-        return content;
+      let at = ev.line;
+      if (lines[at] !== ev.raw) {
+        // a linha mudou de lugar? só segue se houver uma única igual
+        at = lines.indexOf(ev.raw);
+        if (at === -1 || lines.indexOf(ev.raw, at + 1) !== -1) {
+          new Notice(t("n.changed"));
+          return content;
+        }
       }
+      const line = lines[at];
       if (ev.checkbox) {
-        lines[ev.line] = line.replace(/\[(.)\]/, ev.done ? "[ ]" : "[x]");
+        lines[at] = line.replace(/\[(.)\]/, ev.done ? "[ ]" : "[x]");
       } else {
-        lines[ev.line] = line.replace(/^(\s*[-*+]\s+)/, "$1[x] ");
+        lines[at] = line.replace(/^(\s*[-*+]\s+)/, "$1[x] ");
       }
       return lines.join("\n");
     });
@@ -954,7 +1098,7 @@ class DailyAgendaPlugin extends Plugin {
         trashed++;
       }
     }
-    const parts = [tn("n.deleted", removed)];
+    const parts = [tn(forKind("n.deleted", ev.kind), removed)];
     if (trashed) parts.push(tn("n.trashed", trashed));
     new Notice(parts.join(" · "), 8000);
   }
@@ -1018,7 +1162,7 @@ function displayTitle(s) {
 /** Predicado: é "o mesmo" compromisso? (mesmo título e mesmo início) */
 function sameEventAs(ev) {
   const title = ev.title.trim().toLowerCase();
-  return (e) => e.start === ev.start && e.title.trim().toLowerCase() === title;
+  return (e) => e.kind === ev.kind && e.start === ev.start && e.title.trim().toLowerCase() === title;
 }
 
 const MAX_OCCURRENCES = 366;
@@ -1083,7 +1227,9 @@ function recurrenceDates(startDate, rule) {
 
 function renderEventList(container, plugin, date, entry, opts = {}) {
   const list = container.createDiv({ cls: "da-events" });
-  const events = (entry ? entry.events : []).filter((e) => plugin.settings.showDone || !e.done);
+  const events = (entry ? entry.events : []).filter(
+    (e) => (plugin.settings.showDone || !e.done) && (!opts.kind || e.kind === opts.kind)
+  );
   if (!events.length) {
     if (opts.emptyText) list.createDiv({ cls: "da-empty", text: opts.emptyText });
     return list;
@@ -1096,6 +1242,7 @@ function renderEventList(container, plugin, date, entry, opts = {}) {
     const row = list.createDiv({ cls: "da-event" });
     if (ev.done) row.addClass("is-done");
     if (ev.allDay) row.addClass("is-allday");
+    if (ev.kind === "task") row.addClass("is-task");
     if (isToday && !ev.allDay) {
       const endStr = ev.end || ev.start;
       if (endStr < nowStr && !(ev.start <= nowStr && ev.end && ev.end > nowStr)) row.addClass("is-past");
@@ -1110,9 +1257,9 @@ function renderEventList(container, plugin, date, entry, opts = {}) {
       plugin.toggleEvent(entry.file, ev);
     });
 
-    row.createSpan({
+    if (opts.kind !== "task") row.createSpan({
       cls: "da-time",
-      text: ev.allDay ? t("ev.allDay") : ev.end ? `${ev.start}–${ev.end}` : ev.start,
+      text: ev.kind === "task" ? t("ev.task") : ev.allDay ? t("ev.allDay") : ev.end ? `${ev.start}–${ev.end}` : ev.start,
     });
     row.createSpan({ cls: "da-title", text: displayTitle(ev.title) });
     const del = row.createSpan({ cls: "da-del clickable-icon" });
@@ -1170,6 +1317,7 @@ class AgendaView extends ItemView {
     this.plugin = plugin;
     this.month = moment().startOf("month");
     this.selected = today();
+    this.lastToday = this.selected;
     this.render = this.render.bind(this);
   }
 
@@ -1197,6 +1345,15 @@ class AgendaView extends ItemView {
   }
 
   render() {
+    // virou o dia com "hoje" selecionado: acompanha
+    const now = today();
+    if (now !== this.lastToday) {
+      if (this.selected === this.lastToday) {
+        this.selected = now;
+        this.month = moment().startOf("month");
+      }
+      this.lastToday = now;
+    }
     const root = this.contentEl;
     root.empty();
     root.addClass("da-view");
@@ -1242,7 +1399,11 @@ class AgendaView extends ItemView {
         for (let i = 0; i < Math.min(total, 3); i++) {
           dots.createSpan({ cls: i < pending ? "da-dot" : "da-dot is-done" });
         }
-        if (total) cell.setAttr("aria-label", tn("cell.count", total));
+        const tasks = entry.events.filter((e) => e.kind === "task").length;
+        const label = [];
+        if (total - tasks) label.push(tn("cell.count", total - tasks));
+        if (tasks) label.push(tn("cell.count.task", tasks));
+        if (total) cell.setAttr("aria-label", label.join(" · "));
       }
       cell.addEventListener("click", () => {
         this.selected = key;
@@ -1265,6 +1426,23 @@ class AgendaView extends ItemView {
     addBtn.onclick = () => new EventModal(this.app, this.plugin, this.selected).open();
     renderEventList(dayBox, this.plugin, this.selected, byDate.get(this.selected), {
       emptyText: t("day.empty"),
+      kind: "event",
+    });
+
+    /* ---- tarefas do dia ---- */
+    const taskBox = root.createDiv({ cls: "da-section" });
+    const taskHead = taskBox.createDiv({ cls: "da-section-head" });
+    const dayTasks = (byDate.get(this.selected) || { events: [] }).events.filter((e) => e.kind === "task");
+    const doneCount = dayTasks.filter((e) => e.done).length;
+    taskHead.createDiv({
+      cls: "da-section-title",
+      text: t("task.title") + (dayTasks.length ? ` (${doneCount}/${dayTasks.length})` : ""),
+    });
+    const addTask = taskHead.createDiv({ cls: "da-actions" }).createEl("button", { text: t("task.add") });
+    addTask.onclick = () => new EventModal(this.app, this.plugin, this.selected, "task").open();
+    renderEventList(taskBox, this.plugin, this.selected, byDate.get(this.selected), {
+      emptyText: t("task.empty"),
+      kind: "task",
     });
 
     /* ---- próximos dias ---- */
@@ -1303,10 +1481,11 @@ function datePickerButton(parent, value, onChange, style = "full") {
 }
 
 class EventModal extends Modal {
-  constructor(app, plugin, date) {
+  constructor(app, plugin, date, kind = "event") {
     super(app);
     this.plugin = plugin;
     this.date = date;
+    this.kind = kind;
     const next = moment().add(1, "hour").startOf("hour");
     this.start = next.format("HH:mm");
     this.end = "";
@@ -1325,7 +1504,21 @@ class EventModal extends Modal {
   onOpen() {
     const { contentEl, modalEl } = this;
     modalEl.addClass("da-event-modal");
-    this.titleEl.setText(t("m.title"));
+
+    /* ---- compromisso ou tarefa ---- */
+    const kinds = contentEl.createDiv({ cls: "da-em-kinds" });
+    const kindBtns = ["event", "task"].map((k) => {
+      const b = kinds.createEl("button", { cls: "da-chip da-chip-toggle", text: t(`kind.${k}`) });
+      b.onclick = (e) => { e.preventDefault(); this.kind = k; applyKind(); };
+      return [k, b];
+    });
+    const applyKind = () => {
+      this.titleEl.setText(t(forKind("m.title", this.kind)));
+      titleInput.setAttr("placeholder", t(forKind("m.what", this.kind)));
+      this.timeBody.parentElement.toggleClass("is-hidden", this.kind === "task");
+      kindBtns.forEach(([k, b]) => b.toggleClass("is-active", k === this.kind));
+      this.updateSummary();
+    };
 
     /* ---- o quê ---- */
     const titleInput = contentEl.createEl("input", {
@@ -1391,6 +1584,7 @@ class EventModal extends Modal {
     this.submitBtn.onclick = () => this.submit();
 
     this.renderRecurrence();
+    applyKind();
   }
 
   /** Horário em texto, sempre 24h (o seletor nativo pode mostrar AM/PM). */
@@ -1538,7 +1732,7 @@ class EventModal extends Modal {
       return;
     }
     if (n > 1) {
-      el.createDiv({ cls: "da-em-sum-main", text: t("s.count", { n }) });
+      el.createDiv({ cls: "da-em-sum-main", text: t(forKind("s.count", this.kind), { n }) });
       el.createDiv({ text: `${fmtDate(dates[0], "weekday")} → ${fmtDate(dates[n - 1], dates[0].slice(0, 4) === dates[n - 1].slice(0, 4) ? "weekday" : "medium")}` });
     }
     if (missing) {
@@ -1549,10 +1743,10 @@ class EventModal extends Modal {
 
   async submit() {
     if (this.busy) return;
-    if (!this.title.trim()) { new Notice(t("v.title")); return; }
+    if (!this.title.trim()) { new Notice(t(forKind("v.title", this.kind))); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(this.date)) { new Notice(t("v.date")); return; }
     let start = null, end = null;
-    if (this.timed) {
+    if (this.timed && this.kind === "event") {
       start = parseTime(this.start);
       end = parseTime(this.end);
       if (!start) { new Notice(t("v.start")); return; }
@@ -1563,8 +1757,8 @@ class EventModal extends Modal {
     if (!dates.length) { new Notice(t("v.noDates")); return; }
     this.busy = true;
     try {
-      if (this.rule.type === "none") await this.plugin.addEvent(this.date, start, end, this.title);
-      else await this.plugin.addRecurring(dates, start, end, this.title);
+      if (this.rule.type === "none") await this.plugin.addEvent(this.date, start, end, this.title, { kind: this.kind });
+      else await this.plugin.addRecurring(dates, start, end, this.title, this.kind);
       this.close();
     } catch (e) {
       console.error(e);
@@ -1603,10 +1797,10 @@ class DeleteSeriesModal extends Modal {
   onOpen() {
     const { contentEl } = this;
     const ev = this.ev;
-    this.titleEl.setText(t("d.title"));
+    this.titleEl.setText(t(forKind("d.title", ev.kind)));
     contentEl.addClass("da-modal");
 
-    const when = ev.allDay ? t("d.noTime") : ev.end ? `${ev.start}–${ev.end}` : ev.start;
+    const when = ev.kind === "task" ? t("ev.task") : ev.allDay ? t("d.noTime") : ev.end ? `${ev.start}–${ev.end}` : ev.start;
     contentEl.createEl("p", { cls: "da-del-what" }).append(
       createEl("strong", { text: displayTitle(ev.title) }),
       ` · ${when}`
@@ -1732,6 +1926,21 @@ class AgendaSettingTab extends PluginSettingTab {
       .addText((tx) => tx.setValue(s.heading).onChange((v) => { s.heading = v; save(); }));
 
     new Setting(containerEl)
+      .setName(t("set.otherHeadings"))
+      .setDesc(t("set.otherHeadingsDesc"))
+      .addText((tx) => tx.setValue(s.otherHeadings).onChange((v) => { s.otherHeadings = v; save(); }));
+
+    new Setting(containerEl)
+      .setName(t("set.taskHeading"))
+      .setDesc(t("set.taskHeadingDesc"))
+      .addText((tx) => tx.setPlaceholder(t("task.heading")).setValue(s.taskHeading).onChange((v) => { s.taskHeading = v; save(); }));
+
+    new Setting(containerEl)
+      .setName(t("set.otherTaskHeadings"))
+      .setDesc(t("set.otherHeadingsDesc"))
+      .addText((tx) => tx.setValue(s.otherTaskHeadings).onChange((v) => { s.otherTaskHeadings = v; save(); }));
+
+    new Setting(containerEl)
       .setName(t("set.only"))
       .setDesc(t("set.onlyDesc"))
       .addToggle((tg) => tg.setValue(s.onlyUnderHeading).onChange((v) => { s.onlyUnderHeading = v; save(); }));
@@ -1769,3 +1978,4 @@ class AgendaSettingTab extends PluginSettingTab {
 module.exports = DailyAgendaPlugin;
 module.exports.parseEvents = parseEvents; // usado nos testes
 module.exports.displayTitle = displayTitle;
+module.exports.STRINGS = STRINGS;

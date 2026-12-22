@@ -28,6 +28,8 @@ Qualquer item de lista que **começa com um horário**, dentro de uma nota diár
   - [ ] 09:00 | Reunião
   ```
 - O resto da nota é texto normal e o plugin não mexe nele.
+- **Tarefas:** itens sem horário sob `## Tarefas` viram tarefas do dia, com lista própria no painel.
+- **Outros títulos:** `Day planner` também é lido como agenda, e `A fazer`, `Tasks` e `To do` como tarefas. Dá para mudar esses nomes nas configurações.
 - Por padrão, qualquer item com horário em qualquer parte da nota conta. Se quiser, nas configurações dá para ler **só os itens que estão sob o título `## Agenda`**.
 
 ## O que o plugin faz
@@ -66,6 +68,9 @@ Qualquer item de lista que **começa com um horário**, dentro de uma nota diár
 | Idioma | automático: segue o Obsidian (inglês ou português) |
 | Pasta e formato das notas diárias | vêm do plugin nativo *Notas diárias* |
 | Título da seção | `Agenda` |
+| Outros títulos de agenda | `Day planner` |
+| Título das tarefas | `Tarefas` ou `Tasks`, conforme o idioma |
+| Outros títulos de tarefas | `Tasks, To do, Tarefas, A fazer` |
 | Ler só dentro da seção | desligado |
 | Mostrar concluídos | ligado |
 | Dias em "Próximos" | 7 |

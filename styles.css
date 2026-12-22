@@ -453,3 +453,17 @@
   gap: var(--size-4-2);
   flex-shrink: 0;
 }
+
+/* ---- tarefas ---- */
+.da-em-kinds {
+  display: flex;
+  gap: var(--size-4-1);
+  margin-bottom: var(--size-4-2);
+}
+.da-em-row.is-hidden {
+  display: none;
+}
+.da-event.is-task .da-time {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+}

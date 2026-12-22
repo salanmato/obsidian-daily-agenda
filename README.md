@@ -18,6 +18,8 @@ An event is a list item in a daily note:
 
 - **Timed events:** `start | title` or `start - end | title`, always in 24-hour time. By default, timed items count anywhere in the note.
 - **All-day events:** any list item without a time under the `## Agenda` heading. The heading name is configurable.
+- **Tasks:** any list item without a time under a `## Tasks` heading.
+- **Other headings:** `Day planner` is also read as the agenda, and `To do`, `Tarefas` and `A fazer` as tasks. You can change these names in the settings.
 - **Completed events:** check the box, either in the note or in the agenda.
 - The plugin also reads the shorter form without the bar, such as `09:00-10:00 Title` or `9h30 Title`.
 
@@ -81,6 +83,9 @@ days: 14
 | Language | Automatic: follows Obsidian, English or Portuguese |
 | Daily notes folder and date format | Taken from the core **Daily notes** plugin |
 | Section heading | `Agenda` |
+| Other agenda headings | `Day planner` |
+| Tasks heading | `Tasks` or `Tarefas`, following the language |
+| Other task headings | `Tasks, To do, Tarefas, A fazer` |
 | Read only inside the section | Off |
 | Show completed events | On |
 | Days in "Next days" | 7 |
