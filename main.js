@@ -1811,13 +1811,13 @@ class DeleteSeriesModal extends Modal {
     this.date = date;
     this.ev = ev;
     this.series = plugin.findSeries(ev);
-    this.scope = this.series.length > 1 ? "all" : "one";
+    this.range = this.series.length > 1 ? "all" : "one";
     this.trashEmpty = true;
   }
 
   occurrences() {
-    if (this.scope === "one") return this.series.filter((o) => o.date === this.date);
-    if (this.scope === "future") return this.series.filter((o) => o.date >= this.date);
+    if (this.range === "one") return this.series.filter((o) => o.date === this.date);
+    if (this.range === "future") return this.series.filter((o) => o.date >= this.date);
     return this.series;
   }
 
@@ -1835,11 +1835,11 @@ class DeleteSeriesModal extends Modal {
 
     const n = this.series.length;
     const count = (sc) => {
-      this.scope = sc;
+      this.range = sc;
       return this.occurrences().length;
     };
     const nFuture = count("future");
-    this.scope = n > 1 ? "all" : "one";
+    this.range = n > 1 ? "all" : "one";
 
     if (n > 1) {
       const first = fmtDate(this.series[0].date, "medium");
@@ -1855,9 +1855,9 @@ class DeleteSeriesModal extends Modal {
             future: t("d.future", { n: nFuture }),
             one: t("d.one", { date: fmtDate(this.date, "short") }),
           })
-          .setValue(this.scope)
+          .setValue(this.range)
           .onChange((v) => {
-            this.scope = v;
+            this.range = v;
             this.updateButton();
           })
       );
